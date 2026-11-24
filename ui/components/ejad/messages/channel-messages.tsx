@@ -9,6 +9,7 @@ import {
   Play,
   RotateCcw,
   Send,
+  X,
 } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
@@ -284,7 +285,7 @@ export function ChannelMessages({
                   </SelectContent>
                 </Select>
               </Field>
-              <Field label={t("messages.value")} htmlFor="msg-value">
+              <Field label={t("messages.valueOptional")} htmlFor="msg-value">
                 <div className="flex gap-2">
                   <Select
                     value={draft.comparator || ANY}
@@ -318,6 +319,25 @@ export function ChannelMessages({
                     placeholder={t("messages.number")}
                     autoComplete="off"
                   />
+                  {(draft.comparator || draft.value) && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="shrink-0"
+                      aria-label={t("messages.clearValue")}
+                      title={t("messages.clearValue")}
+                      onClick={() =>
+                        setDraft((current) => ({
+                          ...current,
+                          comparator: "",
+                          value: "",
+                        }))
+                      }
+                    >
+                      <X />
+                    </Button>
+                  )}
                 </div>
               </Field>
               <Field label={t("messages.from")}>
@@ -379,7 +399,7 @@ export function ChannelMessages({
                 </Select>
               </Field>
             </div>
-            {draft.aggregation && (!draft.from || !draft.to) && (
+            {draft.aggregation && !draft.from && (
               <p className="text-xs text-muted-foreground">
                 {t("messages.aggregationNeeds")}
               </p>

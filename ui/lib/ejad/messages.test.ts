@@ -60,9 +60,9 @@ describe("filtersToParams", () => {
     );
   });
 
-  it("requires from and to for aggregation, in order", () => {
+  it("requires from for aggregation, in order", () => {
     expect(filtersToParams({ ...EMPTY_FILTERS, aggregation: "avg" })).toMatch(
-      /start and an end/,
+      /start time/,
     );
     expect(
       filtersToParams({
@@ -80,6 +80,28 @@ describe("filtersToParams", () => {
     }) as URLSearchParams;
     expect(ok.get("aggregation")).toBe("max");
     expect(ok.get("interval")).toBe("15m");
+  });
+
+  it("ends an aggregation window at now when to is empty", () => {
+    const now = new Date("2026-11-16T12:00:00Z");
+    const params = filtersToParams(
+      {
+        ...EMPTY_FILTERS,
+        aggregation: "avg",
+        interval: "15m",
+        from: "2026-11-16T10:00:00Z",
+      },
+      now,
+    ) as URLSearchParams;
+    expect(params.get("to")).toBe(String(now.getTime() * 1_000_000));
+    expect(
+      (
+        filtersToParams(
+          { ...EMPTY_FILTERS, from: "2026-11-16T10:00:00Z" },
+          now,
+        ) as URLSearchParams
+      ).has("to"),
+    ).toBe(false);
   });
 });
 

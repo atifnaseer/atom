@@ -116,10 +116,12 @@ function isoToNanos(iso: string): string | null {
 
 /**
  * Checks filters and turns them into reader query parameters (without
- * paging). Returns a message for the first problem instead.
+ * paging). Returns a message for the first problem instead. With an
+ * aggregation and no `to`, the window ends at `now`.
  */
 export function filtersToParams(
   filters: MessageFilters,
+  now: Date = new Date(),
 ): URLSearchParams | string {
   const params = new URLSearchParams();
   const name = filters.name.trim();
@@ -149,18 +151,18 @@ export function filtersToParams(
     params.set("from", nanos);
     fromMs = Date.parse(filters.from);
   }
-  if (filters.to) {
-    const nanos = isoToNanos(filters.to);
+  const to = filters.to || (filters.aggregation ? now.toISOString() : "");
+  if (to) {
+    const nanos = isoToNanos(to);
     if (!nanos) return "The end time is not valid.";
     params.set("to", nanos);
-    toMs = Date.parse(filters.to);
+    toMs = Date.parse(to);
   }
   if (fromMs !== null && toMs !== null && fromMs >= toMs)
     return "The start time must be before the end time.";
 
   if (filters.aggregation) {
-    if (fromMs === null || toMs === null)
-      return "Aggregation needs both a start and an end time.";
+    if (fromMs === null) return "Aggregation needs a start time.";
     if (!AGGREGATION_INTERVALS.includes(filters.interval as never))
       return "Pick an aggregation interval.";
     params.set("aggregation", filters.aggregation);

@@ -1277,6 +1277,14 @@ export const messages = {
   "messages.protocol": { en: "Protocol", ar: "البروتوكول" },
   "messages.anyProtocol": { en: "Any protocol", ar: "أي بروتوكول" },
   "messages.value": { en: "Value", ar: "القيمة" },
+  "messages.valueOptional": {
+    en: "Value (optional)",
+    ar: "القيمة (اختياري)",
+  },
+  "messages.clearValue": {
+    en: "Clear value filter",
+    ar: "مسح عامل تصفية القيمة",
+  },
   "messages.comparator": { en: "Value comparator", ar: "معامل المقارنة" },
   "messages.number": { en: "number", ar: "رقم" },
   "messages.from": { en: "From", ar: "من" },
@@ -1286,8 +1294,8 @@ export const messages = {
   "messages.aggregation": { en: "Aggregation", ar: "التجميع" },
   "messages.interval": { en: "Interval", ar: "الفترة" },
   "messages.aggregationNeeds": {
-    en: "Aggregation needs both a From and a To time.",
-    ar: "يتطلب التجميع تحديد وقت البداية «من» ووقت النهاية «إلى».",
+    en: "Aggregation needs a From time. An empty To means now.",
+    ar: "يتطلب التجميع تحديد وقت البداية «من». ترك «إلى» فارغًا يعني الآن.",
   },
   "messages.apply": { en: "Apply filters", ar: "تطبيق عوامل التصفية" },
   "messages.reset": { en: "Reset", ar: "إعادة تعيين" },
@@ -1315,8 +1323,8 @@ export const messages = {
   },
   "messages.unknownDevice": { en: "Unknown device", ar: "جهاز غير معروف" },
   "valid.aggNeedsTimes": {
-    en: "Aggregation needs both a start and an end time.",
-    ar: "يتطلب التجميع وقت بداية ووقت نهاية.",
+    en: "Aggregation needs a start time.",
+    ar: "يتطلب التجميع وقت بداية.",
   },
   "valid.aggNeedsFromTo": {
     en: "Aggregation needs both from and to.",
