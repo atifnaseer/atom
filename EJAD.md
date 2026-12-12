@@ -92,3 +92,18 @@ Rules:
   border-s/e) and `rtl:rotate-180` on direction arrows; code, IDs, topics
   and JSON stay `dir="ltr"`. Atom Administration pages stay English and LTR
   (`<EnglishOnly>` in the app shell).
+- AI assistant (Phase A1): server-only. Tools live in lib/ejad/ai/tools and
+  run through runAiTool(name, input, ctx) as the signed-in user (their Atom
+  token; never the service token). The runner checks the workspace role
+  with Atom's PDP, caps rows (AI_MAX_TOOL_ROWS) and ranges (31 days),
+  summarises large message results, and strips keys/tokens/passwords from
+  every result and error (tools/sanitize.ts). Every call is audited as an
+  `ai.tool_call` row via Atom's recordAiToolCall mutation (actor = caller,
+  workspace member only, ids and codes only, rate-limited); if Atom
+  refuses, one JSON line goes to the server log instead. Read tools never
+  fail on audit; send_command needs Operator/Admin, confirm: true, a
+  "write" token scope, and is refused when neither audit path works.
+  The model provider is lib/ejad/ai/provider (Bedrock Converse, env
+  AI_PROVIDER, AWS_*, BEDROCK_*); never log credentials or prompts with
+  data. /api/ejad/ai/health is platform-admin only and returns model,
+  region and latency, never the answer text.

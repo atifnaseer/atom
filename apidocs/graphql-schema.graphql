@@ -998,6 +998,11 @@ type MutationRoot {
 	authzExplain(input: AuthzCheckInput!): AuthzExplainResponse!
 	authzBulkCheck(input: [AuthzCheckInput!]!): [AuthzResponse!]!
 	rotateSigningKeys: Boolean!
+	"""
+	Records one AI assistant tool call in the audit log, as the caller,
+	in a workspace the caller may read. Returns true once stored.
+	"""
+	recordAiToolCall(input: RecordAiToolCallInput!): Boolean!
 }
 
 input ObjectChangeInput {
@@ -1199,6 +1204,27 @@ type RateLimitStatus {
 	enabled: Boolean!
 	policies: [RateLimitPolicyStatus!]!
 	trustedProxyCidrs: [String!]!
+}
+
+input RecordAiToolCallInput {
+	"""
+	The workspace the tool ran in.
+	"""
+	tenantId: ID!
+	"""
+	Tool name: lowercase letters, digits and `_`, starting with a letter.
+	"""
+	tool: String!
+	"""
+	Ids of the objects the tool touched (devices, channels, ...).
+	"""
+	targetIds: [ID!]! = []
+	ok: Boolean!
+	"""
+	Short machine code when `ok` is false (`FORBIDDEN`, `BAD_REQUEST`,
+	...): upper-case letters, digits and `_`. Never a message.
+	"""
+	errorCode: String
 }
 
 """

@@ -1,0 +1,235 @@
+// Runs one AI tool call for a user. Every call, whatever the tool:
+//   1. checks the input against the tool's schema;
+//   2. loads the user's access in the workspace (Atom's PDP, with the
+//      user's token) and requires the tool's ability;
+//   3. for write tools: requires a "write" token scope, confirm: true, and
+//      an audit record of the attempt (refused when nothing can be audited);
+//   4. runs the handler, strips secrets from the result or error;
+//   5. audits the outcome (Atom, else the server log). For reads an audit
+//      failure never fails the call.
+
+import { z } from "zod";
+import {
+  ABILITY_DENIED,
+  loadAccessWith,
+  type WorkspaceAccess,
+} from "@/lib/ejad/access";
+import { sendCommand } from "@/lib/ejad/ai/tools/command-tool";
+import {
+  getDashboardList,
+  getDevice,
+  listChannels,
+  listDevices,
+  listGroups,
+  listWorkspaces,
+} from "@/lib/ejad/ai/tools/inventory-tools";
+import {
+  getLatestValues,
+  listSilentDevices,
+  queryMessages,
+} from "@/lib/ejad/ai/tools/message-tools";
+import { redactText, sanitize } from "@/lib/ejad/ai/tools/sanitize";
+import {
+  type JsonSchema,
+  type ToolCall,
+  type ToolContext,
+  type ToolDefinition,
+  type ToolDeps,
+  ToolError,
+  type ToolResult,
+  type ToolSpec,
+} from "@/lib/ejad/ai/tools/types";
+import { isUuid } from "@/lib/ejad/messages";
+import { ReaderError } from "@/lib/ejad/reader-server";
+import { AtomGraphqlError } from "@/lib/graphql/client";
+
+// biome-ignore lint/suspicious/noExplicitAny: a registry of differently typed tools
+export const AI_TOOLS: ToolDefinition<any>[] = [
+  listWorkspaces,
+  listDevices,
+  getDevice,
+  listChannels,
+  listGroups,
+  getLatestValues,
+  queryMessages,
+  listSilentDevices,
+  getDashboardList,
+  sendCommand,
+];
+
+const BY_NAME = new Map(AI_TOOLS.map((tool) => [tool.name, tool]));
+
+/** Largest result handed back to the model. */
+export const MAX_RESULT_BYTES = 64 * 1024;
+
+export function toolSchema(tool: ToolDefinition<unknown>): JsonSchema {
+  const { $schema: _drop, ...schema } = z.toJSONSchema(tool.input, {
+    io: "input",
+    unrepresentable: "any",
+  }) as JsonSchema;
+  return schema;
+}
+
+/** Name, description and JSON input schema of every tool, for the model. */
+export function toolSpecs(): ToolSpec[] {
+  return AI_TOOLS.map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    inputSchema: toolSchema(tool),
+  }));
+}
+
+function issuesMessage(error: z.ZodError): string {
+  return error.issues
+    .slice(0, 3)
+    .map((issue) =>
+      issue.path.length
+        ? `${issue.path.join(".")}: ${issue.message}`
+        : issue.message,
+    )
+    .join("; ");
+}
+
+/** A failure as code + plain message; never an unknown error's text. */
+export function describeError(error: unknown): {
+  code: string;
+  message: string;
+} {
+  if (error instanceof ToolError)
+    return { code: error.code, message: error.message };
+  if (error instanceof AtomGraphqlError) {
+    const code = error.errors[0]?.extensions?.code;
+    return {
+      code:
+        typeof code === "string" && /^[A-Z][A-Z0-9_]*$/.test(code)
+          ? code
+          : "ATOM_ERROR",
+      message: error.message,
+    };
+  }
+  if (error instanceof ReaderError)
+    return {
+      code:
+        error.status === 403
+          ? "FORBIDDEN"
+          : error.status === 404
+            ? "NOT_FOUND"
+            : error.status === 400
+              ? "BAD_REQUEST"
+              : "READER_ERROR",
+      message: error.message,
+    };
+  if (
+    error instanceof Error &&
+    (error.name === "AbortError" || error.name === "TimeoutError")
+  )
+    return {
+      code: "ABORTED",
+      message: "The request was cancelled or timed out.",
+    };
+  return { code: "INTERNAL", message: "The tool failed unexpectedly." };
+}
+
+/** UUIDs among an input's top-level text fields (targets before lookup). */
+function inputTargets(input: Record<string, unknown>): string[] {
+  return Object.entries(input)
+    .filter(
+      ([key, value]) =>
+        key !== "workspace_id" && typeof value === "string" && isUuid(value),
+    )
+    .map(([, value]) => value as string);
+}
+
+export async function runTool(
+  name: string,
+  rawInput: unknown,
+  ctx: ToolContext,
+  deps: ToolDeps,
+): Promise<ToolResult> {
+  const tool = BY_NAME.get(name);
+  const targets = new Set<string>();
+  let workspaceId: string | null = ctx.workspaceId;
+  const known = [ctx.token];
+
+  const audit = (tool: string, ok: boolean, errorCode: string | null) =>
+    deps
+      .audit({
+        userId: ctx.entityId,
+        tool,
+        workspaceId,
+        targetIds: [...targets],
+        ok,
+        errorCode,
+      })
+      .catch(() => "none" as const);
+
+  const fail = async (code: string, message: string): Promise<ToolResult> => {
+    await audit(tool?.name ?? "unknown_tool", false, code);
+    return { ok: false, error: { code, message: redactText(message, known) } };
+  };
+
+  if (!tool)
+    return fail(
+      "UNKNOWN_TOOL",
+      `There is no tool named ${JSON.stringify(name.slice(0, 64))}.`,
+    );
+
+  const parsed = tool.input.safeParse(rawInput ?? {});
+  if (!parsed.success) return fail("BAD_REQUEST", issuesMessage(parsed.error));
+  const input = parsed.data as Record<string, unknown>;
+  if (typeof input.workspace_id === "string") workspaceId = input.workspace_id;
+  for (const id of inputTargets(input)) targets.add(id);
+
+  let access: WorkspaceAccess | null = null;
+  if (tool.ability) {
+    if (!workspaceId)
+      return fail(
+        "NO_WORKSPACE",
+        "No workspace is selected. Ask the user to pick one, or pass workspace_id.",
+      );
+    try {
+      access = await loadAccessWith(deps.gql, ctx.entityId, workspaceId);
+    } catch (error) {
+      const { code, message } = describeError(error);
+      return fail(code, message);
+    }
+    if (!access.can[tool.ability])
+      return fail("FORBIDDEN", ABILITY_DENIED[tool.ability]);
+  }
+
+  if (tool.write) {
+    if (ctx.tokenScope !== "write")
+      return fail(
+        "READ_ONLY_TOKEN",
+        "This assistant session is read-only; it cannot send commands.",
+      );
+    if (input.confirm !== true)
+      return fail(
+        "CONFIRMATION_REQUIRED",
+        "Show the user exactly what will be sent and call again with confirm: true only after they agree.",
+      );
+    const gate = await audit(`${tool.name}_request`, true, null);
+    if (gate === "none")
+      return fail(
+        "AUDIT_UNAVAILABLE",
+        "The command was not sent because it could not be audited.",
+      );
+  }
+
+  const call: ToolCall = { ctx, deps, workspaceId, access, targets };
+  let data: unknown;
+  try {
+    data = sanitize(await tool.handler(input, call), known);
+  } catch (error) {
+    const { code, message } = describeError(error);
+    return fail(code, message);
+  }
+  if (JSON.stringify(data ?? null).length > MAX_RESULT_BYTES)
+    return fail(
+      "RESULT_TOO_LARGE",
+      "The result is too large; narrow the filters or lower the limit.",
+    );
+
+  await audit(tool.name, true, null);
+  return { ok: true, data };
+}

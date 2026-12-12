@@ -8,9 +8,7 @@ import { getServerSession, getServerToken } from "@/lib/auth/session";
 import {
   ABILITY_DENIED,
   type Ability,
-  type AccessCheckResult,
-  accessCheckMutation,
-  accessFromCheck,
+  loadAccessWith,
   PLATFORM_ADMIN_DENIED,
   type WorkspaceAccess,
 } from "@/lib/ejad/access";
@@ -57,13 +55,7 @@ export async function loadAccess(
   entityId: string,
   workspaceId: string | null,
 ): Promise<WorkspaceAccess> {
-  const result = await graphqlServer<AccessCheckResult>({
-    query: accessCheckMutation(Boolean(workspaceId)),
-    variables: workspaceId
-      ? { subjectId: entityId, workspaceId }
-      : { subjectId: entityId },
-  });
-  return accessFromCheck(entityId, workspaceId, result);
+  return loadAccessWith(graphqlServer, entityId, workspaceId);
 }
 
 export type Guarded =

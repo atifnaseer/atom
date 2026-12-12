@@ -30,6 +30,8 @@ pub enum RateLimitCategory {
     Graphql,
     CustomEndpoints,
     AdminRoutes,
+    /// Per-caller budget for `recordAiToolCall` (keyed by entity id, not IP).
+    AiAudit,
 }
 
 impl RateLimitCategory {
@@ -41,6 +43,7 @@ impl RateLimitCategory {
             Self::Graphql => "graphql",
             Self::CustomEndpoints => "custom_endpoints",
             Self::AdminRoutes => "admin_routes",
+            Self::AiAudit => "ai_audit",
         }
     }
 }
@@ -173,6 +176,13 @@ fn policy_status(
     }
 }
 
+/// Budget for `recordAiToolCall`: per caller, independent of the HTTP
+/// rate-limit switch, so a runaway assistant cannot flood the audit log.
+pub const AI_AUDIT_POLICY: RateLimitPolicyConfig = RateLimitPolicyConfig {
+    max_requests: 240,
+    window_secs: 60,
+};
+
 fn policy_for_category(
     cfg: &RateLimitConfig,
     category: RateLimitCategory,
@@ -184,6 +194,7 @@ fn policy_for_category(
         RateLimitCategory::Graphql => cfg.graphql,
         RateLimitCategory::CustomEndpoints => cfg.custom_endpoints,
         RateLimitCategory::AdminRoutes => cfg.admin_routes,
+        RateLimitCategory::AiAudit => AI_AUDIT_POLICY,
     }
 }
 

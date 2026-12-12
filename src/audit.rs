@@ -161,6 +161,23 @@ pub async fn write(pool: &Database, events_enabled: bool, event: AuditEvent<'_>)
     }
 }
 
+/// Like [`write`], but returns the storage failure instead of swallowing it.
+/// For audit rows that *are* the operation (e.g. `recordAiToolCall`), where
+/// the caller must know whether the row was stored.
+pub async fn write_checked(
+    pool: &Database,
+    events_enabled: bool,
+    event: AuditEvent<'_>,
+) -> Result<(), crate::error::AppError> {
+    log_audit_event(&event);
+    write_and_enqueue(pool, events_enabled, &event)
+        .await
+        .inspect_err(|e| {
+            crate::metrics::record_audit_failure();
+            tracing::error!("audit write failed event={}: {e}", event.event);
+        })
+}
+
 /// Atomically commits a mutation and its outbox event, then writes the
 /// compliance audit row.
 ///

@@ -138,6 +138,28 @@ export function accessFromCheck(
   };
 }
 
+/**
+ * The user's access in `workspaceId` (or platform-only when null), asked
+ * through `gql` (the login cookie, or a token the caller holds). Throws
+ * AtomGraphqlError when Atom refuses the check itself.
+ */
+export async function loadAccessWith(
+  gql: <T>(request: {
+    query: string;
+    variables?: Record<string, unknown>;
+  }) => Promise<T>,
+  entityId: string,
+  workspaceId: string | null,
+): Promise<WorkspaceAccess> {
+  const result = await gql<AccessCheckResult>({
+    query: accessCheckMutation(Boolean(workspaceId)),
+    variables: workspaceId
+      ? { subjectId: entityId, workspaceId }
+      : { subjectId: entityId },
+  });
+  return accessFromCheck(entityId, workspaceId, result);
+}
+
 // --- Messages shown when an ability is missing ----------------------------
 
 export const ABILITY_DENIED: Record<Ability, string> = {

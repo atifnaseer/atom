@@ -353,6 +353,90 @@ export const messages = {
     ar: "إدارة المستخدمين متاحة لمسؤولي المنصة فقط.",
   },
   "server.csvEmpty": { en: "The CSV file is empty.", ar: "ملف CSV فارغ." },
+  "server.aiNoProvider": {
+    en: "AI_PROVIDER is not set.",
+    ar: "لم يتم تعيين AI_PROVIDER.",
+  },
+  "server.aiBadProvider": {
+    en: "AI_PROVIDER must be one of: bedrock.",
+    ar: "يجب أن تكون قيمة AI_PROVIDER إحدى القيم: bedrock.",
+  },
+  "server.aiNoRegion": {
+    en: "AWS_REGION is not set.",
+    ar: "لم يتم تعيين AWS_REGION.",
+  },
+  "server.aiBadRegion": {
+    en: "AWS_REGION is not a valid region.",
+    ar: "قيمة AWS_REGION ليست منطقة صالحة.",
+  },
+  "server.aiNoModel": {
+    en: "BEDROCK_MODEL_ID is not set.",
+    ar: "لم يتم تعيين BEDROCK_MODEL_ID.",
+  },
+  "server.aiBadEndpoint": {
+    en: "BEDROCK_ENDPOINT_URL is not a URL.",
+    ar: "قيمة BEDROCK_ENDPOINT_URL ليست رابطًا صالحًا.",
+  },
+  "server.aiEndpointScheme": {
+    en: "BEDROCK_ENDPOINT_URL must be http(s).",
+    ar: "يجب أن يبدأ BEDROCK_ENDPOINT_URL بـ http أو https.",
+  },
+  "server.aiKeyPair": {
+    en: "Set both AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, or neither.",
+    ar: "عيّن AWS_ACCESS_KEY_ID وAWS_SECRET_ACCESS_KEY معًا، أو اتركهما فارغين.",
+  },
+  "server.aiAccessDenied": {
+    en: "The AI provider refused the credentials or model access.",
+    ar: "رفض مزود الذكاء الاصطناعي بيانات الاعتماد أو الوصول إلى النموذج.",
+  },
+  "server.aiUnrecognized": {
+    en: "The AI provider did not recognise the credentials.",
+    ar: "لم يتعرّف مزود الذكاء الاصطناعي على بيانات الاعتماد.",
+  },
+  "server.aiThrottling": {
+    en: "The AI provider is rate limiting requests; try again shortly.",
+    ar: "يحدّ مزود الذكاء الاصطناعي من عدد الطلبات؛ حاول مرة أخرى بعد قليل.",
+  },
+  "server.aiQuota": {
+    en: "The AI provider quota is used up.",
+    ar: "استُنفدت حصة مزود الذكاء الاصطناعي.",
+  },
+  "server.aiValidation": {
+    en: "The AI provider rejected the request.",
+    ar: "رفض مزود الذكاء الاصطناعي الطلب.",
+  },
+  "server.aiModelNotFound": {
+    en: "The configured AI model was not found in this region.",
+    ar: "لم يُعثر على نموذج الذكاء الاصطناعي المحدد في هذه المنطقة.",
+  },
+  "server.aiModelTimeout": {
+    en: "The AI model did not answer in time.",
+    ar: "لم يستجب نموذج الذكاء الاصطناعي في الوقت المحدد.",
+  },
+  "server.aiModelNotReady": {
+    en: "The AI model is not ready yet.",
+    ar: "نموذج الذكاء الاصطناعي ليس جاهزًا بعد.",
+  },
+  "server.aiUnavailable": {
+    en: "The AI provider is unavailable.",
+    ar: "مزود الذكاء الاصطناعي غير متاح.",
+  },
+  "server.aiInternal": {
+    en: "The AI provider had an internal error.",
+    ar: "حدث خطأ داخلي لدى مزود الذكاء الاصطناعي.",
+  },
+  "server.aiAborted": {
+    en: "The AI request was cancelled.",
+    ar: "أُلغي طلب الذكاء الاصطناعي.",
+  },
+  "server.aiUnreachable": {
+    en: "The AI provider could not be reached.",
+    ar: "تعذّر الوصول إلى مزود الذكاء الاصطناعي.",
+  },
+  "server.aiProviderError": {
+    en: "The AI provider returned an error.",
+    ar: "أعاد مزود الذكاء الاصطناعي خطأ.",
+  },
   "server.csvNoDevices": {
     en: "The CSV file has no devices.",
     ar: "لا يحتوي ملف CSV على أي أجهزة.",

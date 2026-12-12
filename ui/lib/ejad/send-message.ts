@@ -8,7 +8,11 @@ import {
   listDevicePolicies,
 } from "@/lib/ejad/connections";
 import { REVEAL_SHARED_KEY_MUTATION, type SharedKey } from "@/lib/ejad/devices";
-import { buildSenml, type SendMessageInput } from "@/lib/ejad/messages";
+import {
+  buildSenml,
+  type SendMessageInput,
+  type SenmlRecord,
+} from "@/lib/ejad/messages";
 import type { GraphqlFn } from "@/lib/ejad/workspaces";
 
 export const SEND_TARGETS_QUERY = `
@@ -71,7 +75,33 @@ export async function sendDeviceMessage(
   gql: GraphqlFn,
   tenantId: string,
   input: SendMessageInput,
-  options: { httpUrl: string; fetch?: FetchFn; nowMs?: number },
+  options: SendOptions,
+): Promise<SendMessageResult> {
+  const now = options.nowMs ?? Date.now();
+  return sendDeviceSenml(
+    gql,
+    tenantId,
+    {
+      channelId: input.channelId,
+      deviceId: input.deviceId,
+      records: buildSenml(input, now),
+    },
+    { ...options, nowMs: now },
+  );
+}
+
+type SendOptions = { httpUrl: string; fetch?: FetchFn; nowMs?: number };
+
+/**
+ * Sends prepared SenML records as the device, with the same checks as
+ * sendDeviceMessage (targets in the workspace, device enabled, connected
+ * for publishing, an active key). The key never leaves this function.
+ */
+export async function sendDeviceSenml(
+  gql: GraphqlFn,
+  tenantId: string,
+  input: { channelId: string; deviceId: string; records: SenmlRecord[] },
+  options: SendOptions,
 ): Promise<SendMessageResult> {
   const doFetch = options.fetch ?? fetch;
   const targets = await gql<SendTargets>({
@@ -130,7 +160,7 @@ export async function sendDeviceMessage(
     .split("/")
     .map(encodeURIComponent)
     .join("/")}`;
-  const body = JSON.stringify(buildSenml(input, now));
+  const body = JSON.stringify(input.records);
   const response = await doFetch(url, {
     method: "POST",
     headers: {

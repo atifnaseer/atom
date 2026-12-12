@@ -16,6 +16,7 @@ pub struct MutationRoot(
     super::policies::PolicyMutation,
     super::authz::AuthzMutation,
     super::operations::OperationsMutation,
+    super::ai_audit::AiAuditMutation,
 );
 
 pub fn mutation_root() -> MutationRoot {
