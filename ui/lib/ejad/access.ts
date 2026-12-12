@@ -171,6 +171,9 @@ export const ABILITY_DENIED: Record<Ability, string> = {
 
 export const PLATFORM_ADMIN_DENIED = "Only platform admins can manage users.";
 
+export const AI_HEALTH_DENIED =
+  "Only platform admins can check the AI provider.";
+
 // --- Roles across many workspaces (workspace cards) ------------------------
 
 /** Actions that tell Viewer, Operator and Admin apart. */

@@ -353,6 +353,10 @@ export const messages = {
     ar: "إدارة المستخدمين متاحة لمسؤولي المنصة فقط.",
   },
   "server.csvEmpty": { en: "The CSV file is empty.", ar: "ملف CSV فارغ." },
+  "server.aiHealthDenied": {
+    en: "Only platform admins can check the AI provider.",
+    ar: "فحص مزود الذكاء الاصطناعي متاح لمسؤولي المنصة فقط.",
+  },
   "server.aiNoProvider": {
     en: "AI_PROVIDER is not set.",
     ar: "لم يتم تعيين AI_PROVIDER.",

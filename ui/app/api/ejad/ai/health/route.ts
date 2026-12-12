@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { AI_HEALTH_DENIED } from "@/lib/ejad/access";
 import { requirePlatformAdmin } from "@/lib/ejad/access-server";
 import {
   getAiProvider,
@@ -16,7 +17,7 @@ const HEALTH_TIMEOUT_MS = 20_000;
  * prompt and the credentials are never returned or logged.
  */
 export async function GET() {
-  const guard = await requirePlatformAdmin();
+  const guard = await requirePlatformAdmin(AI_HEALTH_DENIED);
   if ("error" in guard) return guard.error;
 
   let provider: ReturnType<typeof getAiProvider>;

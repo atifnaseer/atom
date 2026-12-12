@@ -89,8 +89,13 @@ export type PlatformGuarded =
   | { error: NextResponse }
   | { access: WorkspaceAccess; entityId: string };
 
-/** Login and platform-wide `manage` (platform admin). */
-export async function requirePlatformAdmin(): Promise<PlatformGuarded> {
+/**
+ * Login and platform-wide `manage` (platform admin). `denied` is the 403
+ * message; it defaults to the Users pages' wording.
+ */
+export async function requirePlatformAdmin(
+  denied: string = PLATFORM_ADMIN_DENIED,
+): Promise<PlatformGuarded> {
   const session = await getServerSession();
   if (!session || !(await getServerToken()))
     return { error: fail("missing authentication", 401) };
@@ -100,7 +105,6 @@ export async function requirePlatformAdmin(): Promise<PlatformGuarded> {
   } catch (error) {
     return { error: atomErrorResponse(error) };
   }
-  if (!access.platformAdmin)
-    return { error: fail(PLATFORM_ADMIN_DENIED, 403, "FORBIDDEN") };
+  if (!access.platformAdmin) return { error: fail(denied, 403, "FORBIDDEN") };
   return { access, entityId: session.entityId };
 }
