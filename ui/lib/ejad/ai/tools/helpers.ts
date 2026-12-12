@@ -19,13 +19,18 @@ import {
   RESOURCE_KIND_CHANNEL,
 } from "@/lib/ejad/channels";
 import {
+  DEVICE_BY_EXTERNAL_ID_QUERY,
   DEVICE_QUERY,
   DEVICES_QUERY,
   type Device,
   deviceTags,
   MAGISTRALA_KIND_DEVICE,
 } from "@/lib/ejad/devices";
-import { fetchAllObjectGroups, type ObjectGroup } from "@/lib/ejad/groups";
+import {
+  descendantIds,
+  fetchAllObjectGroups,
+  type ObjectGroup,
+} from "@/lib/ejad/groups";
 import { isUuid, messageDate, type ReaderMessage } from "@/lib/ejad/messages";
 import { storeState } from "@/lib/ejad/store-messages";
 
@@ -126,10 +131,21 @@ export async function resolveDevice(
   return found[0];
 }
 
-export async function resolveGroup(
+/** Most groups one subtree filter queries (the group and its descendants). */
+export const MAX_SUBTREE_GROUPS = 50;
+/** Most devices a subtree filter collects before it stops. */
+export const MAX_SUBTREE_DEVICES = 1000;
+const DEVICE_PAGE = 100;
+
+/**
+ * The group `ref` and every group below it. Atom's parentGroupId filter
+ * matches direct members only, so "devices in Ground Floor" must also ask
+ * Kitchen, Entrance and the rest.
+ */
+export async function resolveGroupSubtree(
   call: ToolCall,
   ref: string,
-): Promise<ObjectGroup> {
+): Promise<{ group: ObjectGroup; groupIds: string[]; complete: boolean }> {
   const tenantId = requireWorkspace(call);
   const groups = await fetchAllObjectGroups(call.deps.gql, tenantId);
   const value = ref.trim();
@@ -141,8 +157,73 @@ export async function resolveGroup(
     throw new ToolError("NOT_FOUND", "No such group in this workspace.");
   if (found.length > 1)
     throw new ToolError("AMBIGUOUS", "Several groups match; use the group ID.");
-  call.targets.add(found[0].id);
-  return found[0];
+  const group = found[0];
+  call.targets.add(group.id);
+  const all = [group.id, ...descendantIds(groups, group.id)];
+  return {
+    group,
+    groupIds: all.slice(0, MAX_SUBTREE_GROUPS),
+    complete: all.length <= MAX_SUBTREE_GROUPS,
+  };
+}
+
+/**
+ * Devices directly in any of `groupIds`, without duplicates (a device may
+ * be in several groups), newest first. `complete` is false when a cap cut
+ * the collection short.
+ */
+export async function devicesInGroups(
+  call: ToolCall,
+  groupIds: string[],
+  filters: { status?: string; q?: string; externalId?: string },
+): Promise<{ devices: Device[]; complete: boolean }> {
+  const tenantId = requireWorkspace(call);
+  const { gql } = call.deps;
+  const byId = new Map<string, Device>();
+  let complete = true;
+  for (const parentGroupId of groupIds) {
+    if (filters.externalId) {
+      const exact = await gql<{ entities: { items: Device[] } }>({
+        query: DEVICE_BY_EXTERNAL_ID_QUERY,
+        variables: {
+          tenantId,
+          externalId: filters.externalId,
+          status: filters.status,
+          parentGroupId,
+        },
+      });
+      for (const d of exact.entities.items) byId.set(d.id, d);
+    }
+    for (let offset = 0; ; offset += DEVICE_PAGE) {
+      if (byId.size >= MAX_SUBTREE_DEVICES) {
+        complete = false;
+        break;
+      }
+      const { entities } = await gql<{
+        entities: { total: number; items: Device[] };
+      }>({
+        query: DEVICES_QUERY,
+        variables: {
+          tenantId,
+          status: filters.status,
+          q: filters.q,
+          parentGroupId,
+          limit: DEVICE_PAGE,
+          offset,
+        },
+      });
+      for (const d of entities.items) byId.set(d.id, d);
+      if (
+        entities.items.length < DEVICE_PAGE ||
+        offset + entities.items.length >= entities.total
+      )
+        break;
+    }
+  }
+  const devices = [...byId.values()]
+    .filter((d) => d.kind === MAGISTRALA_KIND_DEVICE && d.tenantId === tenantId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return { devices, complete };
 }
 
 // --- Shapes the model sees -----------------------------------------------------

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CH1,
   CH2,
+  CHILD_GROUP,
   createWorld,
   DEV1,
   DEV2,
@@ -210,8 +211,24 @@ describe("list_devices", () => {
         world.deps,
       ),
     );
+    // Includes the child group "Freezer", and DEV1 (in both) only once.
     expect((byGroup.devices as { id: string }[]).map((d) => d.id)).toEqual([
       DEV1,
+      DEV2,
+    ]);
+    expect(byGroup.total).toBe(2);
+    expect(byGroup.groupsSearched).toBe(2);
+    const child = data(
+      await runTool(
+        "list_devices",
+        { group: "Freezer" },
+        world.ctx,
+        world.deps,
+      ),
+    );
+    expect((child.devices as { id: string }[]).map((d) => d.id)).toEqual([
+      DEV1,
+      DEV2,
     ]);
     const inactive = data(
       await runTool(
@@ -319,6 +336,10 @@ describe("list_channels, list_groups, get_dashboard_list", () => {
     );
     expect(groups.groups).toEqual([
       expect.objectContaining({ id: GROUP, path: "Cold rooms" }),
+      expect.objectContaining({
+        id: CHILD_GROUP,
+        path: "Cold rooms / Freezer",
+      }),
     ]);
     const dashboards = data(
       await runTool("get_dashboard_list", {}, world.ctx, world.deps),
@@ -491,6 +512,23 @@ describe("list_silent_devices", () => {
       DEV2,
     ]);
     expect(result.checkedDevices).toBe(2);
+    expect(result.complete).toBe(true);
+  });
+
+  it("includes devices in child groups when filtering by group", async () => {
+    const world = createWorld();
+    const result = data(
+      await runTool(
+        "list_silent_devices",
+        { minutes: 30, group: "Cold rooms" },
+        world.ctx,
+        world.deps,
+      ),
+    );
+    expect(result.checkedDevices).toBe(2);
+    expect((result.silent as { id: string }[]).map((d) => d.id)).toEqual([
+      DEV2,
+    ]);
     expect(result.complete).toBe(true);
   });
 

@@ -13,12 +13,13 @@ import {
 import {
   channelRow,
   deviceRow,
+  devicesInGroups,
   requireWorkspace,
   resolveDevice,
-  resolveGroup,
+  resolveGroupSubtree,
   workspaceField,
 } from "@/lib/ejad/ai/tools/helpers";
-import type { ToolDefinition } from "@/lib/ejad/ai/tools/types";
+import type { ToolCall, ToolDefinition } from "@/lib/ejad/ai/tools/types";
 import {
   CHANNELS_QUERY,
   type Channel,
@@ -105,7 +106,9 @@ const listDevicesInput = z
       .string()
       .min(1)
       .optional()
-      .describe("Only devices in this group (group ID or exact name)."),
+      .describe(
+        "Only devices in this group or any group below it (group ID or exact name).",
+      ),
     status: z
       .enum(["active", "inactive", "suspended"])
       .optional()
@@ -122,6 +125,43 @@ const listDevicesInput = z
 
 type DevicesPage = { entities: { total: number; items: Device[] } };
 
+const DEVICE_STATUSES = ["active", "inactive", "suspended"] as const;
+
+/** list_devices for a group: the group and every group below it. */
+async function listDevicesInGroup(
+  call: ToolCall,
+  input: { group?: string; status?: string; search?: string },
+  limit: number,
+) {
+  const subtree = await resolveGroupSubtree(call, input.group as string);
+  const { devices, complete } = await devicesInGroups(call, subtree.groupIds, {
+    status: input.status,
+    q: input.search,
+    externalId: input.search,
+  });
+  const items = devices.slice(0, limit);
+  const truncated = devices.length > items.length;
+  const statusCounts =
+    truncated && !input.status
+      ? Object.fromEntries(
+          DEVICE_STATUSES.map((status) => [
+            status,
+            devices.filter((d) => d.status === status).length,
+          ]),
+        )
+      : undefined;
+  return {
+    total: devices.length,
+    truncated,
+    ...(statusCounts ? { statusCounts } : {}),
+    groupsSearched: subtree.groupIds.length,
+    ...(complete && subtree.complete
+      ? {}
+      : { complete: false, note: "The group is too large to list fully." }),
+    devices: items.map(deviceRow),
+  };
+}
+
 export const listDevices: ToolDefinition<z.infer<typeof listDevicesInput>> = {
   name: "list_devices",
   description:
@@ -132,14 +172,8 @@ export const listDevices: ToolDefinition<z.infer<typeof listDevicesInput>> = {
     const tenantId = requireWorkspace(call);
     const { gql, maxRows } = call.deps;
     const limit = capped(input.limit, maxRows);
-    const parentGroupId = input.group
-      ? (await resolveGroup(call, input.group)).id
-      : undefined;
-    const filters = {
-      tenantId,
-      status: input.status,
-      parentGroupId,
-    };
+    if (input.group) return listDevicesInGroup(call, input, limit);
+    const filters = { tenantId, status: input.status };
     const page = await gql<DevicesPage>({
       query: DEVICES_QUERY,
       variables: { ...filters, q: input.search, limit, offset: 0 },
@@ -162,7 +196,7 @@ export const listDevices: ToolDefinition<z.infer<typeof listDevicesInput>> = {
     let statusCounts: Record<string, number> | undefined;
     if (truncated && !input.status) {
       statusCounts = {};
-      for (const status of ["active", "inactive", "suspended"]) {
+      for (const status of DEVICE_STATUSES) {
         const counted = await gql<DevicesPage>({
           query: DEVICES_QUERY,
           variables: { ...filters, q: input.search, status, limit: 1 },

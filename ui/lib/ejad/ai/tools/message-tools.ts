@@ -6,12 +6,13 @@ import { z } from "zod";
 import { MAX_RANGE_MS } from "@/lib/ejad/ai/config";
 import {
   deviceRow,
+  devicesInGroups,
   messageRow,
   messagesResult,
   nanos,
   requireWorkspace,
   resolveChannel,
-  resolveGroup,
+  resolveGroupSubtree,
   timeRange,
   workspaceField,
 } from "@/lib/ejad/ai/tools/helpers";
@@ -191,7 +192,9 @@ const silentInput = z
       .string()
       .min(1)
       .optional()
-      .describe("Only devices in this group (group ID or exact name)."),
+      .describe(
+        "Only devices in this group or any group below it (group ID or exact name).",
+      ),
     limit: z.number().int().min(1).optional(),
   })
   .strict();
@@ -205,33 +208,44 @@ export const listSilentDevices: ToolDefinition<z.infer<typeof silentInput>> = {
   async handler(input, call) {
     const workspaceId = requireWorkspace(call);
     const { gql, readMessages, maxRows } = call.deps;
-    const parentGroupId = input.group
-      ? (await resolveGroup(call, input.group)).id
-      : undefined;
-
     const devices: Device[] = [];
     let deviceTotal = 0;
-    for (
-      let offset = 0;
-      devices.length < SILENT_MAX_DEVICES;
-      offset += DEVICE_PAGE
-    ) {
-      const { entities } = await gql<{
-        entities: { total: number; items: Device[] };
-      }>({
-        query: DEVICES_QUERY,
-        variables: {
-          tenantId: workspaceId,
-          status: "active",
-          parentGroupId,
-          limit: DEVICE_PAGE,
-          offset,
-        },
+    if (input.group) {
+      // The group and every group below it.
+      const subtree = await resolveGroupSubtree(call, input.group);
+      const found = await devicesInGroups(call, subtree.groupIds, {
+        status: "active",
       });
-      deviceTotal = entities.total;
-      devices.push(...entities.items);
-      if (entities.items.length < DEVICE_PAGE || devices.length >= deviceTotal)
-        break;
+      devices.push(...found.devices);
+      deviceTotal =
+        found.complete && subtree.complete
+          ? found.devices.length
+          : Number.POSITIVE_INFINITY;
+    } else {
+      for (
+        let offset = 0;
+        devices.length < SILENT_MAX_DEVICES;
+        offset += DEVICE_PAGE
+      ) {
+        const { entities } = await gql<{
+          entities: { total: number; items: Device[] };
+        }>({
+          query: DEVICES_QUERY,
+          variables: {
+            tenantId: workspaceId,
+            status: "active",
+            limit: DEVICE_PAGE,
+            offset,
+          },
+        });
+        deviceTotal = entities.total;
+        devices.push(...entities.items);
+        if (
+          entities.items.length < DEVICE_PAGE ||
+          devices.length >= deviceTotal
+        )
+          break;
+      }
     }
     devices.splice(SILENT_MAX_DEVICES);
 

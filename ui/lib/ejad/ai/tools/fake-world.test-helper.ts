@@ -22,6 +22,7 @@ export const DEV3 = "8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e";
 export const CH1 = "f31ba3d3-52f5-40dd-8d72-ad8587564217";
 export const CH2 = "a42cb4e4-63a6-41ee-9e83-be9698675328";
 export const GROUP = "c0ffee00-1234-4abc-8def-001122334455";
+export const CHILD_GROUP = "c0ffee00-1234-4abc-8def-001122334466";
 export const NOW = Date.parse("2026-12-12T12:00:00Z");
 
 /** Secrets planted in the world; none may appear in any tool output. */
@@ -67,7 +68,9 @@ function device(id: string, name: string, status = "active", extra = {}) {
     createdAt: "2026-12-01T00:00:00Z",
     updatedAt: null,
     managedBy: null,
-    objectGroupIds: id === DEV1 ? [GROUP] : [],
+    // DEV1 is in "Cold rooms" and its child "Freezer"; DEV2 only in "Freezer".
+    objectGroupIds:
+      id === DEV1 ? [GROUP, CHILD_GROUP] : id === DEV2 ? [CHILD_GROUP] : [],
     ...extra,
   };
 }
@@ -251,26 +254,33 @@ export function createWorld(
           };
         case "EjadChannelsSearch":
           return { resources: { items: channels } };
-        case "EjadObjectGroups":
+        case "EjadObjectGroups": {
+          const group = (
+            id: string,
+            name: string,
+            parentId: string | null,
+          ) => ({
+            id,
+            name,
+            description: null,
+            tenantId: WS,
+            parentId,
+            status: "active",
+            attributes: null,
+            createdAt: "2026-12-01T00:00:00Z",
+            updatedAt: null,
+            managedBy: null,
+          });
           return {
             objectGroups: {
-              total: 1,
+              total: 2,
               items: [
-                {
-                  id: GROUP,
-                  name: "Cold rooms",
-                  description: null,
-                  tenantId: WS,
-                  parentId: null,
-                  status: "active",
-                  attributes: null,
-                  createdAt: "2026-12-01T00:00:00Z",
-                  updatedAt: null,
-                  managedBy: null,
-                },
+                group(GROUP, "Cold rooms", null),
+                group(CHILD_GROUP, "Freezer", GROUP),
               ],
             },
           };
+        }
         case "EjadDashboards":
           return {
             resources: {
