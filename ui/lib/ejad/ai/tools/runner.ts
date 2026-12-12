@@ -15,6 +15,7 @@ import {
   type WorkspaceAccess,
 } from "@/lib/ejad/access";
 import { sendCommand } from "@/lib/ejad/ai/tools/command-tool";
+import { confirmationView } from "@/lib/ejad/ai/tools/confirmations";
 import {
   getDashboardList,
   getDevice,
@@ -31,6 +32,7 @@ import {
 import { redactText, sanitize } from "@/lib/ejad/ai/tools/sanitize";
 import {
   type JsonSchema,
+  type PreparedAction,
   type ToolCall,
   type ToolContext,
   type ToolDefinition,
@@ -193,33 +195,78 @@ export async function runTool(
       const { code, message } = describeError(error);
       return fail(code, message);
     }
-    if (!access.can[tool.ability])
-      return fail("FORBIDDEN", ABILITY_DENIED[tool.ability]);
+    // Write tools resolve their targets first (below), so that a member
+    // without the write role is refused with the target ids on the row.
+    const gate = tool.write ? "view" : tool.ability;
+    if (!access.can[gate]) return fail("FORBIDDEN", ABILITY_DENIED[gate]);
   }
 
+  const call: ToolCall = { ctx, deps, workspaceId, access, targets };
+  let prepared: PreparedAction | undefined;
   if (tool.write) {
+    if (!tool.prepare || !workspaceId || !access)
+      return fail("INTERNAL", "This write tool cannot run.");
+    try {
+      prepared = await tool.prepare(input, call);
+    } catch (error) {
+      const { code, message } = describeError(error);
+      return fail(code, message);
+    }
+    if (tool.ability && !access.can[tool.ability])
+      return fail("FORBIDDEN", ABILITY_DENIED[tool.ability]);
     if (ctx.tokenScope !== "write")
       return fail(
         "READ_ONLY_TOKEN",
         "This assistant session is read-only; it cannot send commands.",
       );
-    if (input.confirm !== true)
-      return fail(
-        "CONFIRMATION_REQUIRED",
-        "Show the user exactly what will be sent and call again with confirm: true only after they agree.",
-      );
+
+    // Only the user approves, in the app; the model's confirm: true alone
+    // is never enough.
+    const key = {
+      userId: ctx.entityId,
+      workspaceId,
+      tool: tool.name,
+      fingerprint: prepared.fingerprint,
+    };
+    const now = deps.now();
+    const pending = deps.confirmations.request(
+      key,
+      {
+        summary: sanitize(prepared.summary, known) as Record<string, unknown>,
+        targetIds: [...targets],
+      },
+      now,
+    );
+    if (input.confirm !== true || !pending.approved) {
+      await audit(tool.name, false, "CONFIRMATION_REQUIRED");
+      return {
+        ok: false,
+        error: {
+          code: "CONFIRMATION_REQUIRED",
+          message:
+            "Nothing was sent. Ask the user to confirm: device, channel, payload (see confirmation). The user confirms in the app, then call again with the same values and confirm: true.",
+        },
+        confirmation: confirmationView(pending),
+      };
+    }
+
     const gate = await audit(`${tool.name}_request`, true, null);
     if (gate === "none")
       return fail(
         "AUDIT_UNAVAILABLE",
         "The command was not sent because it could not be audited.",
       );
+    // Used once, before sending, so a retry cannot send it twice.
+    if (!deps.confirmations.consume(key, deps.now()))
+      return fail(
+        "CONFIRMATION_REQUIRED",
+        "The confirmation expired or was already used; ask the user to confirm again.",
+      );
   }
 
-  const call: ToolCall = { ctx, deps, workspaceId, access, targets };
   let data: unknown;
   try {
-    data = sanitize(await tool.handler(input, call), known);
+    data = sanitize(await tool.handler(input, call, prepared), known);
   } catch (error) {
     const { code, message } = describeError(error);
     return fail(code, message);

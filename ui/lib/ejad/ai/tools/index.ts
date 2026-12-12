@@ -4,6 +4,7 @@
 import "server-only";
 import { aiMaxToolRows } from "@/lib/ejad/ai/config";
 import { createAuditSink } from "@/lib/ejad/ai/tools/audit";
+import { sharedConfirmationStore } from "@/lib/ejad/ai/tools/confirmations";
 import { graphqlWithToken } from "@/lib/ejad/ai/tools/graphql";
 import { runTool } from "@/lib/ejad/ai/tools/runner";
 import type {
@@ -32,6 +33,7 @@ export function createToolDeps(ctx: ToolContext): ToolDeps {
     now: () => Date.now(),
     maxRows: aiMaxToolRows(),
     httpUrl: httpAdapterUrl(),
+    confirmations: sharedConfirmationStore(),
   };
 }
 

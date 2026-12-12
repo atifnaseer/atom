@@ -3,6 +3,7 @@
 import type { z } from "zod";
 import type { Ability, WorkspaceAccess } from "@/lib/ejad/access";
 import type { AuditSink } from "@/lib/ejad/ai/tools/audit";
+import type { ConfirmationStore } from "@/lib/ejad/ai/tools/confirmations";
 import type { MessagesPage } from "@/lib/ejad/messages";
 import type { GraphqlFn } from "@/lib/ejad/workspaces";
 
@@ -36,6 +37,8 @@ export type FetchFn = (input: string, init: RequestInit) => Promise<Response>;
 /** Everything a tool reaches outside itself; tests replace any of it. */
 export type ToolDeps = {
   gql: GraphqlFn;
+  /** Pending write confirmations; only the user's session may approve. */
+  confirmations: ConfirmationStore;
   readMessages: ReadMessagesFn;
   audit: AuditSink;
   now: () => number;
@@ -75,12 +78,45 @@ export type ToolDefinition<I = unknown> = {
   ability: Ability | null;
   /** Changes something outside Ejad's reads (needs a "write" token). */
   write?: boolean;
-  handler: (input: I, call: ToolCall) => Promise<unknown>;
+  /**
+   * Write tools: resolves targets (adding their ids to call.targets) and
+   * describes the exact action, before any audit row or confirmation.
+   */
+  prepare?: (input: I, call: ToolCall) => Promise<PreparedAction>;
+  handler: (
+    input: I,
+    call: ToolCall,
+    prepared?: PreparedAction,
+  ) => Promise<unknown>;
+};
+
+/** A write action, resolved and described, waiting for the user. */
+export type PreparedAction = {
+  /** What the user is asked to confirm (names, ids, payload). */
+  summary: Record<string, unknown>;
+  /** Identifies the exact action: same targets and payload, same value. */
+  fingerprint: string;
+  /** Whatever the handler needs from the preparation. */
+  state: unknown;
+};
+
+/** A pending confirmation as the model and the app see it. */
+export type ConfirmationView = {
+  id: string;
+  tool: string;
+  approved: boolean;
+  expiresAt: string;
+  summary: Record<string, unknown>;
 };
 
 export type ToolResult =
   | { ok: true; data: unknown }
-  | { ok: false; error: { code: string; message: string } };
+  | {
+      ok: false;
+      error: { code: string; message: string };
+      /** With CONFIRMATION_REQUIRED: what the user must confirm in the app. */
+      confirmation?: ConfirmationView;
+    };
 
 /** The model-facing description of one tool. */
 export type ToolSpec = {

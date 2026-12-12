@@ -6,6 +6,7 @@ import { vi } from "vitest";
 import { checkAlias, WORKSPACE_CHECK_ACTIONS } from "@/lib/ejad/access";
 import type { AuditRecord } from "@/lib/ejad/ai/tools/audit";
 import { createAuditSink } from "@/lib/ejad/ai/tools/audit";
+import { createConfirmationStore } from "@/lib/ejad/ai/tools/confirmations";
 import type {
   TokenScope,
   ToolContext,
@@ -402,6 +403,7 @@ export function createWorld(
     maxRows: options.maxRows ?? 200,
     httpUrl: "http://adapter.test/http",
     fetch: fetch as never,
+    confirmations: createConfirmationStore(),
   };
   const ctx: ToolContext = {
     token: USER_TOKEN,

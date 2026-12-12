@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CONFIRMATION_TTL_MS } from "@/lib/ejad/ai/tools/confirmations";
 import {
   CH1,
   CH2,
@@ -32,6 +33,24 @@ function data(result: ToolResult) {
 
 function errorCode(result: ToolResult) {
   return result.ok ? null : result.error.code;
+}
+
+/** The user's side: the first call asks, the user approves in the app. */
+async function approveFirst(
+  world: ReturnType<typeof createWorld>,
+  input: Record<string, unknown> = SEND,
+) {
+  const asked = await runTool("send_command", input, world.ctx, world.deps);
+  expect(errorCode(asked)).toBe("CONFIRMATION_REQUIRED");
+  if (asked.ok || !asked.confirmation) throw new Error("no confirmation");
+  const approved = world.deps.confirmations.approve(
+    asked.confirmation.id,
+    USER,
+    WS,
+    NOW,
+  );
+  expect(approved?.approved).toBe(true);
+  return asked.confirmation;
 }
 
 const SEND = {
@@ -84,9 +103,13 @@ describe("tool specs", () => {
       expect(spec.inputSchema).not.toHaveProperty("$schema");
     }
     const send = specs.find((s) => s.name === "send_command");
-    expect(send?.inputSchema.required).toEqual(
-      expect.arrayContaining(["channel", "device", "payload", "confirm"]),
-    );
+    // confirm is optional: leaving it out asks the user, it is not an error.
+    expect(send?.inputSchema.required).toEqual([
+      "channel",
+      "device",
+      "payload",
+    ]);
+    expect(send?.inputSchema.properties).toHaveProperty("confirm");
   });
 
   it("has an input for every tool in these tests", () => {
@@ -104,7 +127,9 @@ describe("permissions per role", () => {
     cases.push([
       role,
       "send_command",
-      role === "admin" || role === "operator" ? null : "FORBIDDEN",
+      role === "admin" || role === "operator"
+        ? "CONFIRMATION_REQUIRED"
+        : "FORBIDDEN",
     ]);
   }
 
@@ -112,11 +137,16 @@ describe("permissions per role", () => {
     const world = createWorld({ role, tokenScope: "write" });
     const result = await runTool(tool, INPUTS[tool], world.ctx, world.deps);
     expect(errorCode(result)).toBe(expected);
-    if (expected === "FORBIDDEN") {
+    if (expected === "FORBIDDEN" && tool !== "send_command") {
       // Refused before the tool touched anything.
       expect(world.queries.filter((q) => q !== "EjadRecordAiToolCall")).toEqual(
         ["EjadAccess"],
       );
+    }
+    if (expected !== null) {
+      // send_command resolves its targets (for the audit row) but never
+      // reveals a key or sends before it is allowed and confirmed.
+      expect(world.queries).not.toContain("EjadRevealSharedKey");
       expect(world.readMessages).not.toHaveBeenCalled();
       expect(world.fetch).not.toHaveBeenCalled();
     }
@@ -572,8 +602,16 @@ describe("list_silent_devices", () => {
 });
 
 describe("send_command", () => {
-  it("sends as an operator with a write token and confirm: true", async () => {
+  it("sends as an operator after the user approves", async () => {
     const world = createWorld({ role: "operator", tokenScope: "write" });
+    const confirmation = await approveFirst(world);
+    expect(confirmation.summary).toEqual({
+      device: { id: DEV1, name: "cold-room-1" },
+      channel: { id: CH2, name: "Commands" },
+      payload: [{ n: "valve", vb: true }],
+    });
+    expect(world.fetch).not.toHaveBeenCalled();
+
     const result = await runTool("send_command", SEND, world.ctx, world.deps);
     expect(data(result)).toEqual({
       sent: true,
@@ -589,14 +627,50 @@ describe("send_command", () => {
     // The key is used to publish, but never returned or audited.
     expect(leakedSecrets(result)).toEqual([]);
     expect(leakedSecrets(world.audits)).toEqual([]);
-    expect(world.audits.map((a) => [a.tool, a.ok])).toEqual([
-      ["send_command_request", true],
-      ["send_command", true],
+    expect(world.audits.map((a) => [a.tool, a.ok, a.errorCode])).toEqual([
+      ["send_command", false, "CONFIRMATION_REQUIRED"],
+      ["send_command_request", true, null],
+      ["send_command", true, null],
     ]);
   });
 
-  it("refuses without confirm: true", async () => {
+  it.each([
+    ["missing", { ...SEND, confirm: undefined }],
+    ["false", { ...SEND, confirm: false }],
+  ])("asks the user when confirm is %s", async (_label, input) => {
     const world = createWorld({ role: "admin", tokenScope: "write" });
+    const result = await runTool("send_command", input, world.ctx, world.deps);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.code).toBe("CONFIRMATION_REQUIRED");
+    expect(result.error.message).toMatch(
+      /Nothing was sent\. Ask the user to confirm: device, channel, payload/,
+    );
+    expect(result.confirmation).toMatchObject({
+      tool: "send_command",
+      approved: false,
+      summary: {
+        device: { id: DEV1 },
+        channel: { id: CH2 },
+        payload: [{ n: "valve", vb: true }],
+      },
+    });
+    expect(world.fetch).not.toHaveBeenCalled();
+    expect(world.queries).not.toContain("EjadRevealSharedKey");
+  });
+
+  it("never treats the model's confirm: true as approval", async () => {
+    const world = createWorld({ role: "admin", tokenScope: "write" });
+    for (let i = 0; i < 3; i++) {
+      const result = await runTool("send_command", SEND, world.ctx, world.deps);
+      expect(errorCode(result)).toBe("CONFIRMATION_REQUIRED");
+    }
+    expect(world.fetch).not.toHaveBeenCalled();
+  });
+
+  it("asks again when an approved command is called without confirm", async () => {
+    const world = createWorld({ role: "admin", tokenScope: "write" });
+    await approveFirst(world);
     const result = await runTool(
       "send_command",
       { ...SEND, confirm: false },
@@ -604,6 +678,59 @@ describe("send_command", () => {
       world.deps,
     );
     expect(errorCode(result)).toBe("CONFIRMATION_REQUIRED");
+    expect(world.fetch).not.toHaveBeenCalled();
+  });
+
+  it("only the user, in the same workspace, can approve", async () => {
+    const world = createWorld({ role: "admin", tokenScope: "write" });
+    const asked = await runTool("send_command", SEND, world.ctx, world.deps);
+    if (asked.ok || !asked.confirmation) throw new Error("no confirmation");
+    const { id } = asked.confirmation;
+    const store = world.deps.confirmations;
+    expect(
+      store.approve(id, "00000000-0000-0000-0000-00000000beef", WS, NOW),
+    ).toBeNull();
+    expect(store.approve(id, USER, OTHER_WS, NOW)).toBeNull();
+    const result = await runTool("send_command", SEND, world.ctx, world.deps);
+    expect(errorCode(result)).toBe("CONFIRMATION_REQUIRED");
+    expect(world.fetch).not.toHaveBeenCalled();
+  });
+
+  it("needs a new confirmation when the payload changes", async () => {
+    const world = createWorld({ role: "admin", tokenScope: "write" });
+    await approveFirst(world);
+    const result = await runTool(
+      "send_command",
+      { ...SEND, payload: [{ n: "valve", vb: false }] },
+      world.ctx,
+      world.deps,
+    );
+    expect(errorCode(result)).toBe("CONFIRMATION_REQUIRED");
+    if (!result.ok)
+      expect(result.confirmation?.summary.payload).toEqual([
+        { n: "valve", vb: false },
+      ]);
+    expect(world.fetch).not.toHaveBeenCalled();
+  });
+
+  it("uses an approval once", async () => {
+    const world = createWorld({ role: "admin", tokenScope: "write" });
+    await approveFirst(world);
+    expect(
+      (await runTool("send_command", SEND, world.ctx, world.deps)).ok,
+    ).toBe(true);
+    const again = await runTool("send_command", SEND, world.ctx, world.deps);
+    expect(errorCode(again)).toBe("CONFIRMATION_REQUIRED");
+    expect(world.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses an expired approval", async () => {
+    const world = createWorld({ role: "admin", tokenScope: "write" });
+    await approveFirst(world);
+    world.deps.now = () => NOW + CONFIRMATION_TTL_MS + 1;
+    const result = await runTool("send_command", SEND, world.ctx, world.deps);
+    expect(errorCode(result)).toBe("CONFIRMATION_REQUIRED");
+    if (!result.ok) expect(result.confirmation?.approved).toBe(false);
     expect(world.fetch).not.toHaveBeenCalled();
   });
 
@@ -621,6 +748,7 @@ describe("send_command", () => {
       atomAuditFails: true,
       logFails: true,
     });
+    await approveFirst(world);
     const result = await runTool("send_command", SEND, world.ctx, world.deps);
     expect(errorCode(result)).toBe("AUDIT_UNAVAILABLE");
     expect(world.fetch).not.toHaveBeenCalled();
@@ -633,9 +761,11 @@ describe("send_command", () => {
       tokenScope: "write",
       atomAuditFails: true,
     });
+    await approveFirst(world);
     const result = await runTool("send_command", SEND, world.ctx, world.deps);
     expect(result.ok).toBe(true);
     expect(world.logLines.map((l) => JSON.parse(l).tool)).toEqual([
+      "send_command",
       "send_command_request",
       "send_command",
     ]);
@@ -643,12 +773,9 @@ describe("send_command", () => {
 
   it("refuses a device that is not connected for publishing", async () => {
     const world = createWorld({ role: "operator", tokenScope: "write" });
-    const result = await runTool(
-      "send_command",
-      { ...SEND, channel: CH1 },
-      world.ctx,
-      world.deps,
-    );
+    const input = { ...SEND, channel: CH1 };
+    await approveFirst(world, input);
+    const result = await runTool("send_command", input, world.ctx, world.deps);
     expect(errorCode(result)).toBe("SEND_REFUSED");
     expect(world.fetch).not.toHaveBeenCalled();
   });
@@ -672,6 +799,31 @@ describe("send_command", () => {
       expect(errorCode(result), JSON.stringify(payload)).toBe("BAD_REQUEST");
     }
     expect(world.fetch).not.toHaveBeenCalled();
+  });
+
+  it("puts the channel and device ids on every audit row, even by name", async () => {
+    const byName = {
+      ...SEND,
+      channel: "Commands",
+      device: "cold-room-1",
+    };
+    const viewer = createWorld({ role: "viewer", tokenScope: "write" });
+    await runTool("send_command", byName, viewer.ctx, viewer.deps);
+    const reader = createWorld({ role: "admin", tokenScope: "read" });
+    await runTool("send_command", byName, reader.ctx, reader.deps);
+    const operator = createWorld({ role: "operator", tokenScope: "write" });
+    await approveFirst(operator, byName);
+    await runTool("send_command", byName, operator.ctx, operator.deps);
+
+    const rows = [...viewer.audits, ...reader.audits, ...operator.audits];
+    expect(rows.map((a) => [a.tool, a.errorCode])).toEqual([
+      ["send_command", "FORBIDDEN"],
+      ["send_command", "READ_ONLY_TOKEN"],
+      ["send_command", "CONFIRMATION_REQUIRED"],
+      ["send_command_request", null],
+      ["send_command", null],
+    ]);
+    for (const row of rows) expect(row.targetIds).toEqual([CH2, DEV1]);
   });
 });
 
@@ -719,6 +871,7 @@ describe("audit", () => {
 describe("no secrets in any output", () => {
   it.each(AI_TOOLS.map((t) => t.name))("%s", async (tool) => {
     const world = createWorld({ role: "admin", tokenScope: "write" });
+    if (tool === "send_command") await approveFirst(world);
     const result = await runTool(tool, INPUTS[tool], world.ctx, world.deps);
     expect(result.ok).toBe(true);
     expect(leakedSecrets(result)).toEqual([]);

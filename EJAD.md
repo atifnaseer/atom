@@ -101,8 +101,17 @@ Rules:
   `ai.tool_call` row via Atom's recordAiToolCall mutation (actor = caller,
   workspace member only, ids and codes only, rate-limited); if Atom
   refuses, one JSON line goes to the server log instead. Read tools never
-  fail on audit; send_command needs Operator/Admin, confirm: true, a
-  "write" token scope, and is refused when neither audit path works.
+  fail on audit; send_command needs Operator/Admin, a "write" token
+  scope, and is refused when neither audit path works. It resolves the
+  channel and device first, so every audit row has their ids. It sends
+  only after the user approves: a call without an approved confirmation
+  returns CONFIRMATION_REQUIRED with a summary (device, channel,
+  payload) and a pending id; the user approves or declines it through
+  /api/ejad/ai/confirmations/[id] (POST/DELETE, own session, audited as
+  send_command_confirmed/_declined); the model's confirm: true alone is
+  never permission. An approval is bound to user, workspace and exact
+  action, expires after 5 minutes, is used once, and lives in the UI
+  server's memory (one instance).
   The model provider is lib/ejad/ai/provider (Bedrock Converse, env
   AI_PROVIDER, AWS_*, BEDROCK_*); never log credentials or prompts with
   data. /api/ejad/ai/health is platform-admin only and returns model,

@@ -357,6 +357,10 @@ export const messages = {
     en: "Only platform admins can check the AI provider.",
     ar: "فحص مزود الذكاء الاصطناعي متاح لمسؤولي المنصة فقط.",
   },
+  "server.aiConfirmationGone": {
+    en: "This confirmation has expired or does not exist.",
+    ar: "انتهت صلاحية هذا التأكيد أو أنه غير موجود.",
+  },
   "server.aiNoProvider": {
     en: "AI_PROVIDER is not set.",
     ar: "لم يتم تعيين AI_PROVIDER.",

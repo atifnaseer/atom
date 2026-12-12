@@ -1,8 +1,12 @@
 // send_command: publishes SenML on a channel as a device, through the same
-// path as the Messages page's "Send message" (sendDeviceSenml). The runner
-// checks the role (Operator or Admin), confirm: true, the token scope and
-// that the attempt was audited before this handler runs.
+// path as the Messages page's "Send message" (sendDeviceSenml).
+//
+// prepare() resolves the channel and device to ids and describes the exact
+// command; the runner then checks the role (Operator or Admin), the token
+// scope, an approved user confirmation of that exact command (see
+// confirmations.ts) and the audit gate, before the handler sends.
 
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
   requireWorkspace,
@@ -11,7 +15,8 @@ import {
   workspaceField,
 } from "@/lib/ejad/ai/tools/helpers";
 import { type ToolDefinition, ToolError } from "@/lib/ejad/ai/tools/types";
-import { channelLabel } from "@/lib/ejad/channels";
+import { type Channel, channelLabel } from "@/lib/ejad/channels";
+import type { Device } from "@/lib/ejad/devices";
 import type { SenmlRecord } from "@/lib/ejad/messages";
 import { SendMessageError, sendDeviceSenml } from "@/lib/ejad/send-message";
 
@@ -59,35 +64,79 @@ const commandInput = z
       .describe('SenML records, e.g. [{"n":"valve","vb":true}].'),
     confirm: z
       .boolean()
+      .optional()
       .describe(
-        "Must be true, and only after the user has explicitly agreed to send this exact command.",
+        "true only after the user has confirmed this exact command in the app. Without that confirmation nothing is sent and the result is CONFIRMATION_REQUIRED.",
       ),
   })
   .strict();
 
 export type CommandInput = z.infer<typeof commandInput>;
 
+type Prepared = {
+  channel: Channel;
+  device: Device;
+  records: CommandInput["payload"];
+};
+
+/** Same JSON for the same records, whatever the key order. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value !== null && typeof value === "object")
+    return `{${Object.keys(value)
+      .sort()
+      .map(
+        (k) =>
+          `${JSON.stringify(k)}:${canonical((value as Record<string, unknown>)[k])}`,
+      )
+      .join(",")}}`;
+  return JSON.stringify(value);
+}
+
 export const sendCommand: ToolDefinition<CommandInput> = {
   name: "send_command",
   description:
-    "Publishes a SenML command on a channel as a device. Changes real equipment: first show the user the channel, device and payload and ask them to confirm, then call with confirm: true. Needs the Operator or Admin role.",
+    "Publishes a SenML command on a channel as a device. Changes real equipment. The first call sends nothing: it returns CONFIRMATION_REQUIRED with the device, channel and payload, and the user confirms in the app. After the user has confirmed, call again with the same values and confirm: true. Needs the Operator or Admin role.",
   input: commandInput,
   ability: "manage",
   write: true,
-  async handler(input, call) {
-    const tenantId = requireWorkspace(call);
+  async prepare(input, call) {
     const channel = await resolveChannel(call, input.channel);
     const device = await resolveDevice(call, input.device);
-    const nowMs = call.deps.now();
-    const records: SenmlRecord[] = input.payload.map((r) => ({
-      ...r,
-      t: r.t ?? nowMs / 1000,
-    }));
-    if (JSON.stringify(records).length > MAX_SENML_BYTES)
+    if (JSON.stringify(input.payload).length > MAX_SENML_BYTES)
       throw new ToolError(
         "PAYLOAD_TOO_LARGE",
         `The payload may be at most ${MAX_SENML_BYTES} bytes.`,
       );
+    const state: Prepared = { channel, device, records: input.payload };
+    return {
+      summary: {
+        device: { id: device.id, name: device.name },
+        channel: { id: channel.id, name: channelLabel(channel) },
+        payload: input.payload,
+      },
+      fingerprint: createHash("sha256")
+        .update(
+          canonical({
+            channelId: channel.id,
+            deviceId: device.id,
+            payload: input.payload,
+          }),
+        )
+        .digest("hex"),
+      state,
+    };
+  },
+  async handler(_input, call, prepared) {
+    const tenantId = requireWorkspace(call);
+    if (!prepared)
+      throw new ToolError("INTERNAL", "The command was not prepared.");
+    const { channel, device, records: given } = prepared.state as Prepared;
+    const nowMs = call.deps.now();
+    const records: SenmlRecord[] = given.map((r) => ({
+      ...r,
+      t: r.t ?? nowMs / 1000,
+    }));
     try {
       const { topic } = await sendDeviceSenml(
         call.deps.gql,
