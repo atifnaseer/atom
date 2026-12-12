@@ -146,6 +146,7 @@ export const messages = {
   "nav.messages": { en: "Messages", ar: "الرسائل" },
   "nav.dashboards": { en: "Dashboards", ar: "لوحات المعلومات" },
   "nav.members": { en: "Members", ar: "الأعضاء" },
+  "nav.aiAgents": { en: "AI agents", ar: "وكلاء الذكاء الاصطناعي" },
   "nav.needsWorkspace": {
     en: "Select a workspace in the Workspace switcher above to use these pages.",
     ar: "اختر مساحة عمل من قائمة مساحات العمل في الأعلى لاستخدام هذه الصفحات.",
@@ -2260,6 +2261,178 @@ export const messages = {
   "server.channelElsewhere": {
     en: "A selected channel is not in this workspace.",
     ar: "إحدى القنوات المختارة لا تتبع مساحة العمل هذه.",
+  },
+  // ── AI agents (Phase A2) ────────────────────────────────────────────────
+  "page.aiTokens.title": { en: "AI agents", ar: "وكلاء الذكاء الاصطناعي" },
+  "page.aiTokens.description": {
+    en: "Tokens that let an AI agent such as Claude Desktop read one workspace through MCP.",
+    ar: "رموز تتيح لوكيل ذكاء اصطناعي مثل Claude Desktop قراءة مساحة عمل واحدة عبر MCP.",
+  },
+  "aiTokens.create": { en: "New token", ar: "رمز جديد" },
+  "aiTokens.createTitle": {
+    en: "New AI agent token",
+    ar: "رمز وكيل ذكاء اصطناعي جديد",
+  },
+  "aiTokens.createDescription": {
+    en: "The token works for one workspace only, until it expires or you revoke it.",
+    ar: "يعمل الرمز لمساحة عمل واحدة فقط، حتى تنتهي صلاحيته أو تلغيه.",
+  },
+  "aiTokens.name": { en: "Name", ar: "الاسم" },
+  "aiTokens.namePlaceholder": {
+    en: "e.g. Claude on my laptop",
+    ar: "مثال: Claude على حاسوبي",
+  },
+  "aiTokens.nameRequired": { en: "Name is required.", ar: "الاسم مطلوب." },
+  "aiTokens.workspace": { en: "Workspace", ar: "مساحة العمل" },
+  "aiTokens.workspacePlaceholder": {
+    en: "Pick a workspace",
+    ar: "اختر مساحة عمل",
+  },
+  "aiTokens.workspaceRequired": {
+    en: "Pick a workspace.",
+    ar: "اختر مساحة عمل.",
+  },
+  "aiTokens.scope": { en: "Scope", ar: "الصلاحية" },
+  "aiTokens.scope.read": { en: "Read-only", ar: "قراءة فقط" },
+  "aiTokens.scope.commands": {
+    en: "Read + commands",
+    ar: "قراءة + أوامر",
+  },
+  "aiTokens.scopeReadHint": {
+    en: "Devices, channels, groups, dashboards and stored messages.",
+    ar: "الأجهزة والقنوات والمجموعات ولوحات المعلومات والرسائل المخزنة.",
+  },
+  "aiTokens.scopeCommandsHint": {
+    en: "Also lets the agent ask to send commands. You approve each command in Ejad before it is sent.",
+    ar: "يتيح للوكيل أيضًا طلب إرسال أوامر. توافق على كل أمر في إجاد قبل إرساله.",
+  },
+  "aiTokens.commandsNeedRole": {
+    en: "Only Operators and Admins of this workspace can create read + commands tokens.",
+    ar: "يمكن للمشغّلين والمسؤولين في مساحة العمل هذه فقط إنشاء رموز القراءة والأوامر.",
+  },
+  "aiTokens.expiry": { en: "Expires after", ar: "تنتهي الصلاحية بعد" },
+  "aiTokens.expiryDays": {
+    en: { one: "{count} day", other: "{count} days" },
+    ar: {
+      zero: "{count} يوم",
+      one: "يوم واحد",
+      two: "يومين",
+      few: "{count} أيام",
+      many: "{count} يومًا",
+      other: "{count} يوم",
+    },
+  },
+  "aiTokens.created": { en: "Token created", ar: "تم إنشاء الرمز" },
+  "aiTokens.shownOnce": {
+    en: "Copy this token now. It is shown only once and Ejad cannot show it again.",
+    ar: "انسخ هذا الرمز الآن. يظهر مرة واحدة فقط ولا يمكن لإجاد عرضه مرة أخرى.",
+  },
+  "aiTokens.copyToken": { en: "Copy token", ar: "نسخ الرمز" },
+  "aiTokens.copiedToken": {
+    en: "I copied the token",
+    ar: "نسخت الرمز",
+  },
+  "aiTokens.loadFailed": {
+    en: "Could not load your AI agent tokens",
+    ar: "تعذّر تحميل رموز وكلاء الذكاء الاصطناعي",
+  },
+  "aiTokens.emptyTitle": {
+    en: "No AI agent tokens yet",
+    ar: "لا توجد رموز لوكلاء الذكاء الاصطناعي بعد",
+  },
+  "aiTokens.emptyHint": {
+    en: "Create a token to connect an AI agent such as Claude Desktop to one workspace.",
+    ar: "أنشئ رمزًا لربط وكيل ذكاء اصطناعي مثل Claude Desktop بمساحة عمل واحدة.",
+  },
+  "aiTokens.expires": { en: "Expires", ar: "تنتهي" },
+  "aiTokens.lastUsed": { en: "Last used", ar: "آخر استخدام" },
+  "aiTokens.never": { en: "Never", ar: "أبدًا" },
+  "aiTokens.expired": { en: "Expired", ar: "منتهي" },
+  "aiTokens.unknownWorkspace": {
+    en: "Unknown workspace",
+    ar: "مساحة عمل غير معروفة",
+  },
+  "aiTokens.revoke": { en: "Revoke", ar: "إلغاء" },
+  "aiTokens.revoking": { en: "Revoking…", ar: "جارٍ الإلغاء…" },
+  "aiTokens.revokeTitle": {
+    en: "Revoke {name}?",
+    ar: "إلغاء {name}؟",
+  },
+  "aiTokens.revokeDescription": {
+    en: "Agents using this token lose access immediately. This cannot be undone.",
+    ar: "يفقد الوكلاء الذين يستخدمون هذا الرمز الوصول فورًا. لا يمكن التراجع عن ذلك.",
+  },
+  "aiTokens.revoked": { en: "Token revoked", ar: "تم إلغاء الرمز" },
+  "aiTokens.settingsTitle": {
+    en: "Connection settings",
+    ar: "إعدادات الاتصال",
+  },
+  "aiTokens.settingsDescription": {
+    en: "Replace <YOUR_TOKEN> with a token from this page. Keep the token secret, like a password.",
+    ar: "استبدل <YOUR_TOKEN> برمز من هذه الصفحة. احفظ الرمز سرًا مثل كلمة المرور.",
+  },
+  "aiTokens.claudeDesktop": { en: "Claude Desktop", ar: "Claude Desktop" },
+  "aiTokens.claudeDesktopHint": {
+    en: "Add this to claude_desktop_config.json (Settings → Developer → Edit config), then restart Claude Desktop. Needs Node.js for npx.",
+    ar: "أضف هذا إلى claude_desktop_config.json (الإعدادات ← المطوّر ← تعديل الإعدادات)، ثم أعد تشغيل Claude Desktop. يتطلب Node.js لتشغيل npx.",
+  },
+  "aiTokens.genericClient": {
+    en: "Other MCP clients",
+    ar: "عملاء MCP الآخرون",
+  },
+  "aiTokens.genericClientHint": {
+    en: "Streamable HTTP transport with a bearer token header.",
+    ar: "نقل Streamable HTTP مع ترويسة رمز Bearer.",
+  },
+  "aiTokens.copySettings": { en: "Copy settings", ar: "نسخ الإعدادات" },
+  "page.aiRequest.title": {
+    en: "Command request from an AI agent",
+    ar: "طلب أمر من وكيل ذكاء اصطناعي",
+  },
+  "page.aiRequest.description": {
+    en: "An AI agent asked to send this command. Nothing is sent unless you approve.",
+    ar: "طلب وكيل ذكاء اصطناعي إرسال هذا الأمر. لن يُرسل شيء ما لم توافق.",
+  },
+  "aiRequest.loadFailed": {
+    en: "Could not load this request",
+    ar: "تعذّر تحميل هذا الطلب",
+  },
+  "aiRequest.device": { en: "Device", ar: "الجهاز" },
+  "aiRequest.channel": { en: "Channel", ar: "القناة" },
+  "aiRequest.payload": { en: "Payload", ar: "الحمولة" },
+  "aiRequest.workspace": { en: "Workspace", ar: "مساحة العمل" },
+  "aiRequest.expires": { en: "Expires", ar: "تنتهي" },
+  "aiRequest.approve": { en: "Approve and send", ar: "موافقة وإرسال" },
+  "aiRequest.approving": { en: "Sending…", ar: "جارٍ الإرسال…" },
+  "aiRequest.decline": { en: "Decline", ar: "رفض" },
+  "aiRequest.declining": { en: "Declining…", ar: "جارٍ الرفض…" },
+  "aiRequest.sent": {
+    en: "The command was sent.",
+    ar: "تم إرسال الأمر.",
+  },
+  "aiRequest.declined": {
+    en: "The request was declined. Nothing was sent.",
+    ar: "تم رفض الطلب. لم يُرسل شيء.",
+  },
+  "aiRequest.cannotApprove": {
+    en: "Your role in this workspace can't send commands. Ask an Operator or Admin.",
+    ar: "دورك في مساحة العمل هذه لا يسمح بإرسال الأوامر. اطلب ذلك من مشغّل أو مسؤول.",
+  },
+  "server.aiTokenCommandsRole": {
+    en: "Only Operators and Admins can create read + commands tokens.",
+    ar: "يمكن للمشغّلين والمسؤولين فقط إنشاء رموز القراءة والأوامر.",
+  },
+  "server.aiTokenBadInput": {
+    en: "Check the token's name, workspace, scope and expiry.",
+    ar: "تحقق من اسم الرمز ومساحة العمل والصلاحية ومدة الصلاحية.",
+  },
+  "server.aiTokenNotFound": {
+    en: "This AI agent token does not exist or was already revoked.",
+    ar: "رمز وكيل الذكاء الاصطناعي هذا غير موجود أو أُلغي مسبقًا.",
+  },
+  "server.aiRequestNotFound": {
+    en: "This request has expired or does not exist.",
+    ar: "انتهت صلاحية هذا الطلب أو أنه غير موجود.",
   },
 } satisfies Messages;
 

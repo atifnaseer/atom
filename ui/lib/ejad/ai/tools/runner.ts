@@ -4,6 +4,9 @@
 //      user's token) and requires the tool's ability;
 //   3. for write tools: requires a "write" token scope, confirm: true, and
 //      an audit record of the attempt (refused when nothing can be audited);
+//      calls from an external agent (ctx.agent, /api/mcp) never send: they
+//      record a request that the user approves, and the app sends, in the
+//      user's own session;
 //   4. runs the handler, strips secrets from the result or error;
 //   5. audits the outcome (Atom, else the server log). For reads an audit
 //      failure never fails the call.
@@ -142,6 +145,23 @@ function inputTargets(input: Record<string, unknown>): string[] {
     .map(([, value]) => value as string);
 }
 
+/**
+ * An agent token sees one workspace; Atom's ceiling already limits the
+ * listing, and this keeps the answer to that workspace whatever Atom lists.
+ */
+function onlyAgentWorkspace(
+  toolName: string,
+  data: unknown,
+  workspaceId: string | null,
+): unknown {
+  if (toolName !== "list_workspaces" || !data || typeof data !== "object")
+    return data;
+  const { workspaces } = data as { workspaces?: { id: string }[] };
+  if (!Array.isArray(workspaces)) return data;
+  const kept = workspaces.filter((w) => w.id === workspaceId);
+  return { total: kept.length, truncated: false, workspaces: kept };
+}
+
 export async function runTool(
   name: string,
   rawInput: unknown,
@@ -162,12 +182,62 @@ export async function runTool(
         targetIds: [...targets],
         ok,
         errorCode,
+        ...(ctx.agent
+          ? { agent: { name: ctx.agent.name, scope: ctx.agent.scope } }
+          : {}),
       })
       .catch(() => "none" as const);
 
   const fail = async (code: string, message: string): Promise<ToolResult> => {
     await audit(tool?.name ?? "unknown_tool", false, code);
     return { ok: false, error: { code, message: redactText(message, known) } };
+  };
+
+  /**
+   * An external agent's write request: checked and recorded, never sent.
+   * The user approves it in the app, which sends it with their session.
+   */
+  const askInApp = async (
+    toolName: string,
+    input: Record<string, unknown>,
+    workspaceId: string,
+    prepared: PreparedAction,
+    agent: NonNullable<ToolContext["agent"]>,
+  ): Promise<ToolResult> => {
+    if (agent.scope !== "commands" || ctx.tokenScope !== "write")
+      return fail(
+        "READ_ONLY_TOKEN",
+        "This AI agent token is read-only; it cannot send commands. The user can create a read + commands token in Ejad under AI agents.",
+      );
+    const { confirm: _ignored, ...request } = input;
+    const pending = deps.confirmations.request(
+      {
+        userId: ctx.entityId,
+        workspaceId,
+        tool: toolName,
+        fingerprint: prepared.fingerprint,
+      },
+      {
+        summary: sanitize(prepared.summary, known) as Record<string, unknown>,
+        targetIds: [...targets],
+        origin: "mcp",
+        request: { ...request, workspace_id: workspaceId },
+      },
+      deps.now(),
+    );
+    await audit(toolName, false, "CONFIRMATION_REQUIRED");
+    return {
+      ok: false,
+      error: {
+        code: "CONFIRMATION_REQUIRED",
+        message:
+          "Nothing was sent. Show the user the device, channel and payload below and give them the approval link. Only the user can approve, in Ejad; the command is sent when they approve, within 5 minutes. Do not call send_command again for this command; check the result with get_latest_values afterwards.",
+      },
+      confirmation: {
+        ...confirmationView(pending),
+        approvalUrl: agent.approvalUrl(pending.id),
+      },
+    };
   };
 
   if (!tool)
@@ -179,8 +249,16 @@ export async function runTool(
   const parsed = tool.input.safeParse(rawInput ?? {});
   if (!parsed.success) return fail("BAD_REQUEST", issuesMessage(parsed.error));
   const input = parsed.data as Record<string, unknown>;
-  if (typeof input.workspace_id === "string") workspaceId = input.workspace_id;
   for (const id of inputTargets(input)) targets.add(id);
+  if (typeof input.workspace_id === "string") {
+    // An agent token belongs to one workspace; it cannot name another.
+    if (ctx.agent && input.workspace_id !== ctx.workspaceId)
+      return fail(
+        "WORKSPACE_NOT_ALLOWED",
+        "This AI agent token is limited to one workspace; omit workspace_id or use that workspace's id.",
+      );
+    workspaceId = input.workspace_id;
+  }
 
   let access: WorkspaceAccess | null = null;
   if (tool.ability) {
@@ -212,6 +290,8 @@ export async function runTool(
       const { code, message } = describeError(error);
       return fail(code, message);
     }
+    if (ctx.agent)
+      return askInApp(tool.name, input, workspaceId, prepared, ctx.agent);
     if (tool.ability && !access.can[tool.ability])
       return fail("FORBIDDEN", ABILITY_DENIED[tool.ability]);
     if (ctx.tokenScope !== "write")
@@ -229,11 +309,13 @@ export async function runTool(
       fingerprint: prepared.fingerprint,
     };
     const now = deps.now();
+    const origin = ctx.confirmationOrigin ?? "chat";
     const pending = deps.confirmations.request(
       key,
       {
         summary: sanitize(prepared.summary, known) as Record<string, unknown>,
         targetIds: [...targets],
+        origin,
       },
       now,
     );
@@ -257,7 +339,7 @@ export async function runTool(
         "The command was not sent because it could not be audited.",
       );
     // Used once, before sending, so a retry cannot send it twice.
-    if (!deps.confirmations.consume(key, deps.now()))
+    if (!deps.confirmations.consume(key, deps.now(), origin))
       return fail(
         "CONFIRMATION_REQUIRED",
         "The confirmation expired or was already used; ask the user to confirm again.",
@@ -267,6 +349,7 @@ export async function runTool(
   let data: unknown;
   try {
     data = sanitize(await tool.handler(input, call, prepared), known);
+    if (ctx.agent) data = onlyAgentWorkspace(tool.name, data, ctx.workspaceId);
   } catch (error) {
     const { code, message } = describeError(error);
     return fail(code, message);

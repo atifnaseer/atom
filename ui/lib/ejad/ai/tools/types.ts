@@ -2,6 +2,7 @@
 
 import type { z } from "zod";
 import type { Ability, WorkspaceAccess } from "@/lib/ejad/access";
+import type { AgentScope } from "@/lib/ejad/ai/agent-tokens";
 import type { AuditSink } from "@/lib/ejad/ai/tools/audit";
 import type { ConfirmationStore } from "@/lib/ejad/ai/tools/confirmations";
 import type { MessagesPage } from "@/lib/ejad/messages";
@@ -22,7 +23,27 @@ export type ToolContext = {
   /** The selected workspace, used when a tool call names none. */
   workspaceId: string | null;
   tokenScope: TokenScope;
+  /**
+   * Set for calls from an external AI agent (/api/mcp) with an AI agent
+   * token. The workspace is then locked to `workspaceId`, and write tools
+   * never send: they only ask, and the user approves and sends in the app.
+   */
+  agent?: AgentCallContext;
+  /**
+   * Only the app's approval of an MCP request sets this: the call then
+   * uses the user's approved "mcp" confirmation instead of a chat one.
+   */
+  confirmationOrigin?: "mcp";
   signal?: AbortSignal;
+};
+
+/** The AI agent token behind an MCP call (never the token itself). */
+export type AgentCallContext = {
+  credentialId: string;
+  name: string;
+  scope: AgentScope;
+  /** Absolute URL of the app page where the user approves a request. */
+  approvalUrl: (confirmationId: string) => string;
 };
 
 export type ReadMessagesFn = (args: {
@@ -104,9 +125,13 @@ export type PreparedAction = {
 export type ConfirmationView = {
   id: string;
   tool: string;
+  /** "mcp": an external agent asked; approving in the app also sends. */
+  origin: "chat" | "mcp";
   approved: boolean;
   expiresAt: string;
   summary: Record<string, unknown>;
+  /** MCP requests: where the user approves (send this link to the user). */
+  approvalUrl?: string;
 };
 
 export type ToolResult =

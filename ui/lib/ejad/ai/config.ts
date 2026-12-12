@@ -22,3 +22,47 @@ export function aiMaxToolRows(env: NodeJS.ProcessEnv = process.env): number {
   if (!Number.isInteger(raw) || raw < 1) return DEFAULT_MAX_TOOL_ROWS;
   return Math.min(raw, MAX_TOOL_ROWS_CEILING);
 }
+
+export const DEFAULT_RATE_LIMIT_PER_MINUTE = 60;
+export const MAX_RATE_LIMIT_PER_MINUTE = 6000;
+
+/** MCP requests per AI agent token per minute (AI_RATE_LIMIT_PER_MINUTE). */
+export function aiRateLimitPerMinute(
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  const raw = Number(env.AI_RATE_LIMIT_PER_MINUTE);
+  if (!Number.isInteger(raw) || raw < 1) return DEFAULT_RATE_LIMIT_PER_MINUTE;
+  return Math.min(raw, MAX_RATE_LIMIT_PER_MINUTE);
+}
+
+/** The app's public base URL (EJAD_PUBLIC_URL), for links sent to agents. */
+export function publicAppUrl(env: NodeJS.ProcessEnv = process.env): string {
+  const raw = env.EJAD_PUBLIC_URL?.trim() || "http://localhost:3001";
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return "http://localhost:3001";
+  }
+}
+
+/**
+ * Browser origins allowed to call /api/mcp: the app itself plus
+ * AI_MCP_ALLOWED_ORIGINS (comma separated). Never derived from the
+ * request's Host header, which a DNS-rebinding page controls.
+ */
+export function mcpAllowedOrigins(
+  env: NodeJS.ProcessEnv = process.env,
+): string[] {
+  const extra = (env.AI_MCP_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .flatMap((value) => {
+      try {
+        return [new URL(value).origin];
+      } catch {
+        return [];
+      }
+    });
+  return [...new Set([publicAppUrl(env), ...extra])];
+}

@@ -23,6 +23,14 @@ export type ConfirmationKey = {
 
 export type PendingConfirmation = ConfirmationKey & {
   id: string;
+  /**
+   * "chat": the in-app assistant sends after approval (its next call).
+   * "mcp": an external agent asked; the app sends `request` with the user's
+   * session when the user approves (see /api/ejad/ai/agent-requests).
+   */
+  origin: "chat" | "mcp";
+  /** MCP only: the resolved tool input the app sends on approval. */
+  request?: Record<string, unknown>;
   summary: Record<string, unknown>;
   targetIds: string[];
   createdAt: number;
@@ -34,7 +42,7 @@ export type ConfirmationStore = {
   /** The pending entry for `key` (reused while unexpired), or a new one. */
   request(
     key: ConfirmationKey,
-    details: { summary: Record<string, unknown>; targetIds: string[] },
+    details: ConfirmationDetails,
     now: number,
   ): PendingConfirmation;
   /** The user's own unexpired entry in this workspace, if any. */
@@ -44,6 +52,8 @@ export type ConfirmationStore = {
     workspaceId: string,
     now: number,
   ): PendingConfirmation | null;
+  /** The user's own unexpired entry, in whatever workspace it is. */
+  getOwn(id: string, userId: string, now: number): PendingConfirmation | null;
   /** Marks the entry approved. Only its own user, in its own workspace. */
   approve(
     id: string,
@@ -58,8 +68,18 @@ export type ConfirmationStore = {
     workspaceId: string,
     now: number,
   ): PendingConfirmation | null;
-  /** Removes and returns true when an approved, unexpired entry matches `key`. */
-  consume(key: ConfirmationKey, now: number): boolean;
+  /**
+   * Removes and returns true when an approved, unexpired entry of `origin`
+   * (default "chat") matches `key`.
+   */
+  consume(key: ConfirmationKey, now: number, origin?: "chat" | "mcp"): boolean;
+};
+
+export type ConfirmationDetails = {
+  summary: Record<string, unknown>;
+  targetIds: string[];
+  origin?: "chat" | "mcp";
+  request?: Record<string, unknown>;
 };
 
 function sameKey(a: ConfirmationKey, b: ConfirmationKey) {
@@ -96,8 +116,9 @@ export function createConfirmationStore(
   return {
     request(key, details, now) {
       prune(now);
+      const origin = details.origin ?? "chat";
       for (const entry of entries.values())
-        if (sameKey(entry, key)) return entry;
+        if (sameKey(entry, key) && entry.origin === origin) return entry;
       const mine = [...entries.values()]
         .filter((e) => e.userId === key.userId)
         .sort((a, b) => a.createdAt - b.createdAt);
@@ -108,6 +129,8 @@ export function createConfirmationStore(
       const entry: PendingConfirmation = {
         ...key,
         id: newId(),
+        origin,
+        ...(details.request ? { request: details.request } : {}),
         summary: details.summary,
         targetIds: details.targetIds,
         createdAt: now,
@@ -118,6 +141,11 @@ export function createConfirmationStore(
       return entry;
     },
     get: own,
+    getOwn(id, userId, now) {
+      prune(now);
+      const entry = entries.get(id);
+      return entry && entry.userId === userId ? entry : null;
+    },
     approve(id, userId, workspaceId, now) {
       const entry = own(id, userId, workspaceId, now);
       if (entry) entry.approved = true;
@@ -128,10 +156,10 @@ export function createConfirmationStore(
       if (entry) entries.delete(id);
       return entry;
     },
-    consume(key, now) {
+    consume(key, now, origin = "chat") {
       prune(now);
       for (const [id, entry] of entries) {
-        if (sameKey(entry, key) && entry.approved) {
+        if (sameKey(entry, key) && entry.approved && entry.origin === origin) {
           entries.delete(id);
           return true;
         }
@@ -152,6 +180,7 @@ export function confirmationView(entry: PendingConfirmation): ConfirmationView {
   return {
     id: entry.id,
     tool: entry.tool,
+    origin: entry.origin,
     approved: entry.approved,
     expiresAt: new Date(entry.expiresAt).toISOString(),
     summary: entry.summary,

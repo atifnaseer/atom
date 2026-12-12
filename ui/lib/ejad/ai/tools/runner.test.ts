@@ -915,3 +915,152 @@ describe("no secrets in any output", () => {
     });
   });
 });
+
+describe("MCP agent calls (ctx.agent)", () => {
+  function agentWorld(scope: "read" | "commands", role: Role = "operator") {
+    const world = createWorld({
+      role,
+      tokenScope: scope === "commands" ? "write" : "read",
+    });
+    world.ctx.agent = {
+      credentialId: "0f1e2d3c-4b5a-4968-8776-655443322110",
+      name: "Claude laptop",
+      scope,
+      approvalUrl: (id) => `http://app.test/ai/requests/${id}`,
+    };
+    return world;
+  }
+
+  it("cannot name another workspace", async () => {
+    const world = agentWorld("read");
+    const result = await runTool(
+      "list_devices",
+      { workspace_id: OTHER_WS },
+      world.ctx,
+      world.deps,
+    );
+    expect(errorCode(result)).toBe("WORKSPACE_NOT_ALLOWED");
+    expect(world.queries).not.toContain("EjadDevices");
+    // Audited against the token's own workspace, not the named one.
+    expect(world.audits.at(-1)).toMatchObject({
+      workspaceId: WS,
+      errorCode: "WORKSPACE_NOT_ALLOWED",
+    });
+  });
+
+  it("lists only the token's workspace", async () => {
+    const world = agentWorld("read");
+    world.ctx.workspaceId = OTHER_WS;
+    const result = await runTool("list_workspaces", {}, world.ctx, world.deps);
+    expect(data(result)).toEqual({
+      total: 0,
+      truncated: false,
+      workspaces: [],
+    });
+  });
+
+  it("audits with the token's name and scope, never the token", async () => {
+    const world = agentWorld("read");
+    await runTool("list_channels", {}, world.ctx, world.deps);
+    expect(world.audits.at(-1)).toMatchObject({
+      tool: "list_channels",
+      ok: true,
+      agent: { name: "Claude laptop", scope: "read" },
+    });
+    expect(world.atomAudits.at(-1)).toMatchObject({
+      tool: "list_channels",
+      source: "mcp",
+      tokenName: "Claude laptop",
+      tokenScope: "read",
+    });
+    expect(JSON.stringify(world.atomAudits)).not.toContain(USER_TOKEN);
+  });
+
+  it("a read-only token can never ask for a command", async () => {
+    const world = agentWorld("read", "admin");
+    const result = await runTool("send_command", SEND, world.ctx, world.deps);
+    expect(errorCode(result)).toBe("READ_ONLY_TOKEN");
+    expect(world.fetch).not.toHaveBeenCalled();
+    expect(world.queries).not.toContain("EjadRevealSharedKey");
+  });
+
+  it("a commands token only asks: confirm: true never sends", async () => {
+    const world = agentWorld("commands");
+    for (let i = 0; i < 2; i++) {
+      const result = await runTool("send_command", SEND, world.ctx, world.deps);
+      expect(errorCode(result)).toBe("CONFIRMATION_REQUIRED");
+      if (result.ok) return;
+      expect(result.confirmation).toMatchObject({
+        origin: "mcp",
+        summary: {
+          device: { id: DEV1 },
+          channel: { id: CH2 },
+          payload: [{ n: "valve", vb: true }],
+        },
+      });
+      expect(result.confirmation?.approvalUrl).toBe(
+        `http://app.test/ai/requests/${result.confirmation?.id}`,
+      );
+    }
+    expect(world.fetch).not.toHaveBeenCalled();
+    expect(world.queries).not.toContain("EjadRevealSharedKey");
+  });
+
+  it("an approved MCP request sends once in the user's session, never from the agent", async () => {
+    const world = agentWorld("commands");
+    const asked = await runTool("send_command", SEND, world.ctx, world.deps);
+    if (asked.ok || !asked.confirmation) throw new Error("no confirmation");
+    const entry = world.deps.confirmations.approve(
+      asked.confirmation.id,
+      USER,
+      WS,
+      NOW,
+    );
+    if (!entry?.request) throw new Error("no stored request");
+
+    // Even approved, the agent's own call still does not send.
+    const again = await runTool("send_command", SEND, world.ctx, world.deps);
+    expect(errorCode(again)).toBe("CONFIRMATION_REQUIRED");
+    expect(world.fetch).not.toHaveBeenCalled();
+
+    // The app sends with the user's session (no agent, origin mcp).
+    const session = {
+      token: "session-jwt",
+      entityId: USER,
+      workspaceId: WS,
+      tokenScope: "write" as const,
+      confirmationOrigin: "mcp" as const,
+    };
+    const sent = await runTool(
+      "send_command",
+      { ...entry.request, confirm: true },
+      session,
+      world.deps,
+    );
+    expect(data(sent)).toMatchObject({ sent: true, records: 1 });
+    expect(world.posts).toHaveLength(1);
+    const twice = await runTool(
+      "send_command",
+      { ...entry.request, confirm: true },
+      session,
+      world.deps,
+    );
+    expect(errorCode(twice)).toBe("CONFIRMATION_REQUIRED");
+    expect(world.posts).toHaveLength(1);
+  });
+
+  it("a chat approval cannot send an MCP request, nor the other way round", async () => {
+    const world = agentWorld("commands");
+    const asked = await runTool("send_command", SEND, world.ctx, world.deps);
+    if (asked.ok || !asked.confirmation) throw new Error("no confirmation");
+    world.deps.confirmations.approve(asked.confirmation.id, USER, WS, NOW);
+    const chat = await runTool(
+      "send_command",
+      SEND,
+      { ...world.ctx, agent: undefined },
+      world.deps,
+    );
+    expect(errorCode(chat)).toBe("CONFIRMATION_REQUIRED");
+    expect(world.fetch).not.toHaveBeenCalled();
+  });
+});

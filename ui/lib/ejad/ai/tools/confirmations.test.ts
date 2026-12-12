@@ -83,7 +83,26 @@ describe("confirmation store", () => {
   it("views carry no user or fingerprint", () => {
     const view = confirmationView(store().request(KEY, DETAILS, T));
     expect(Object.keys(view).sort()).toEqual(
-      ["approved", "expiresAt", "id", "summary", "tool"].sort(),
+      ["approved", "expiresAt", "id", "origin", "summary", "tool"].sort(),
     );
+  });
+
+  it("keeps chat and MCP requests apart, and getOwn finds only the user's own", () => {
+    const s = store();
+    const chat = s.request(KEY, DETAILS, T);
+    const mcp = s.request(
+      KEY,
+      { ...DETAILS, origin: "mcp", request: { channel: "c" } },
+      T,
+    );
+    expect(mcp.id).not.toBe(chat.id);
+    expect(mcp.origin).toBe("mcp");
+    expect(mcp.request).toEqual({ channel: "c" });
+    s.approve(mcp.id, U1, WS, T);
+    expect(s.consume(KEY, T)).toBe(false);
+    expect(s.consume(KEY, T, "mcp")).toBe(true);
+    expect(s.getOwn(chat.id, U1, T)?.id).toBe(chat.id);
+    expect(s.getOwn(chat.id, U2, T)).toBeNull();
+    expect(s.getOwn(chat.id, U1, T + CONFIRMATION_TTL_MS)).toBeNull();
   });
 });

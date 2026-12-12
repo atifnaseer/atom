@@ -116,3 +116,37 @@ Rules:
   AI_PROVIDER, AWS_*, BEDROCK_*); never log credentials or prompts with
   data. /api/ejad/ai/health is platform-admin only and returns model,
   region and latency, never the answer text.
+- AI agents over MCP (Phase A2): /api/mcp is a stateless Streamable HTTP
+  MCP endpoint (@modelcontextprotocol/sdk, JSON responses; POST only) that
+  exposes the A1 tools to external agents (Claude Desktop, MCP Inspector)
+  and never calls a model (lib/ejad/ai/mcp). Every request: Origin, when
+  present, must be EJAD_PUBLIC_URL or in AI_MCP_ALLOWED_ORIGINS (never the
+  Host header: DNS rebinding); `Authorization: Bearer <AI agent token>`
+  is checked with Atom each time (/auth/introspect, then the token's own
+  accessTokens row read with the token): missing, invalid, expired or
+  revoked → 401, any other access token → 403; then a per-token rate limit
+  (AI_RATE_LIMIT_PER_MINUTE, default 60, in memory). Tools run through
+  runAiTool with that token (never the service token), so Atom enforces
+  the user's role; the A1 limits, secret stripping and audit apply, and the
+  audit row also carries source "mcp", the token's name and scope, and the
+  credential id Atom authenticated (recordAiToolCall), never the token.
+  AI agent tokens (lib/ejad/ai/agent-tokens.ts) are Atom *scoped* access
+  tokens: the ceiling is one tenant-scoped permission with only read +
+  subscribe, so Atom itself keeps the token to one workspace and to reads
+  (and refuses device-key reveals for any scoped token). The scope ("read"
+  or "commands") is the token's description `ejad-ai-agent:<scope>`; a
+  token whose ceiling no longer has exactly that shape is refused. Nothing
+  about a token is stored outside Atom. The runner locks the workspace
+  (WORKSPACE_NOT_ALLOWED) and list_workspaces shows only it. send_command
+  over MCP never sends, whatever the agent passes: read-only tokens get
+  READ_ONLY_TOKEN; "commands" tokens get CONFIRMATION_REQUIRED with the
+  device, channel, payload and an approval_url (/ai/requests/[id]). The
+  user approves there, signed in, with Operator/Admin in that workspace;
+  /api/ejad/ai/agent-requests/[id] then sends it with the user's own
+  session (origin "mcp" confirmations cannot be used by the chat, nor the
+  other way round). MCP elicitation is not used: it needs a stateful
+  session, and the approval must happen in the user's session anyway.
+  /ai/tokens (sidebar "AI agents") creates (name, workspace, scope, 7/30/90
+  days; "read + commands" only for Operator/Admin), shows the token once,
+  lists and revokes the user's AI agent tokens, and shows Claude Desktop
+  (mcp-remote) and generic client settings with a <YOUR_TOKEN> placeholder.

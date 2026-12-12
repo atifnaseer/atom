@@ -8,6 +8,9 @@
 //! - the event name is fixed to `ai.tool_call`;
 //! - details hold only the tool name, target ids, ok and a short error code
 //!   (no messages, payloads or values), each with a size limit;
+//! - calls made through the MCP endpoint also carry `source = "mcp"`, the
+//!   AI agent token's display name and scope, and the credential id Atom
+//!   itself authenticated (never the token);
 //! - each caller has a rate budget ([`crate::rate_limit::AI_AUDIT_POLICY`]).
 //!
 //! The row is written with [`audit::write_checked`], so a storage failure is
@@ -46,6 +49,14 @@ pub struct RecordAiToolCallInput {
     /// Short machine code when `ok` is false (`FORBIDDEN`, `BAD_REQUEST`,
     /// ...): upper-case letters, digits and `_`. Never a message.
     pub error_code: Option<String>,
+    /// Where the call came from: `chat` (the in-app assistant, the default)
+    /// or `mcp` (an external AI agent with an access token).
+    pub source: Option<String>,
+    /// The AI agent token's display name (MCP calls), at most 64 printable
+    /// characters. Never the token itself.
+    pub token_name: Option<String>,
+    /// The AI agent token's scope (MCP calls): `read` or `commands`.
+    pub token_scope: Option<String>,
 }
 
 /// The checked fields of one tool-call row.
@@ -56,7 +67,12 @@ pub struct AiToolCall {
     pub target_ids: Vec<Uuid>,
     pub ok: bool,
     pub error_code: Option<String>,
+    pub source: Option<String>,
+    pub token_name: Option<String>,
+    pub token_scope: Option<String>,
 }
+
+pub const MAX_TOKEN_NAME_LEN: usize = 64;
 
 fn is_tool_name(s: &str) -> bool {
     let mut chars = s.chars();
@@ -70,6 +86,12 @@ fn is_error_code(s: &str) -> bool {
     matches!(chars.next(), Some(c) if c.is_ascii_uppercase())
         && s.len() <= MAX_ERROR_CODE_LEN
         && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+}
+
+fn is_token_name(s: &str) -> bool {
+    !s.trim().is_empty()
+        && s.chars().count() <= MAX_TOKEN_NAME_LEN
+        && !s.chars().any(char::is_control)
 }
 
 /// Checks the input; returns the first problem as a `BadRequest`.
@@ -107,23 +129,59 @@ pub fn validate(input: RecordAiToolCallInput) -> Result<AiToolCall, AppError> {
         }
         (_, code) => code,
     };
+    if let Some(source) = &input.source {
+        if !matches!(source.as_str(), "chat" | "mcp") {
+            return Err(AppError::bad_request("source must be chat or mcp"));
+        }
+    }
+    if let Some(name) = &input.token_name {
+        if !is_token_name(name) {
+            return Err(AppError::bad_request(format!(
+                "tokenName must be 1-{MAX_TOKEN_NAME_LEN} printable characters"
+            )));
+        }
+    }
+    if let Some(scope) = &input.token_scope {
+        if !matches!(scope.as_str(), "read" | "commands") {
+            return Err(AppError::bad_request("tokenScope must be read or commands"));
+        }
+    }
     Ok(AiToolCall {
         tenant_id,
         tool: input.tool,
         target_ids,
         ok: input.ok,
         error_code,
+        source: input.source,
+        token_name: input.token_name,
+        token_scope: input.token_scope,
     })
 }
 
-/// The audit `details` for a checked call: only these four keys.
-pub fn details(call: &AiToolCall) -> serde_json::Value {
-    serde_json::json!({
+/// The audit `details` for a checked call: tool, target ids, ok and error
+/// code; plus, when given, the source, the agent token's name and scope, and
+/// the authenticating credential id (from Atom's own auth context).
+pub fn details(call: &AiToolCall, credential_id: Option<Uuid>) -> serde_json::Value {
+    let mut details = serde_json::json!({
         "tool": call.tool,
         "target_ids": call.target_ids,
         "ok": call.ok,
         "error_code": call.error_code,
-    })
+    });
+    let map = details.as_object_mut().expect("object literal");
+    if let Some(source) = &call.source {
+        map.insert("source".into(), source.clone().into());
+    }
+    if let Some(name) = &call.token_name {
+        map.insert("token_name".into(), name.clone().into());
+    }
+    if let Some(scope) = &call.token_scope {
+        map.insert("token_scope".into(), scope.clone().into());
+    }
+    if let Some(id) = credential_id {
+        map.insert("credential_id".into(), id.to_string().into());
+    }
+    details
 }
 
 #[derive(Default)]
@@ -195,7 +253,7 @@ impl AiAuditMutation {
                 } else {
                     AuditOutcome::Error
                 },
-                details: details(&call),
+                details: details(&call, auth.credential_id),
             },
         )
         .await
@@ -218,6 +276,9 @@ mod tests {
             target_ids: vec![ID::from(D)],
             ok: true,
             error_code: None,
+            source: None,
+            token_name: None,
+            token_scope: None,
         }
     }
 
@@ -227,7 +288,7 @@ mod tests {
         assert_eq!(call.tool, "get_device");
         assert_eq!(call.target_ids, vec![Uuid::parse_str(D).unwrap()]);
         assert_eq!(
-            details(&call),
+            details(&call, None),
             serde_json::json!({
                 "tool": "get_device",
                 "target_ids": [D],
@@ -330,6 +391,48 @@ mod tests {
                 .is_err(),
                 "{code:?}"
             );
+        }
+    }
+
+    #[test]
+    fn mcp_fields_are_checked_and_recorded() {
+        let cred = Uuid::new_v4();
+        let call = validate(RecordAiToolCallInput {
+            source: Some("mcp".into()),
+            token_name: Some("Claude laptop".into()),
+            token_scope: Some("read".into()),
+            ..input()
+        })
+        .unwrap();
+        let d = details(&call, Some(cred));
+        assert_eq!(d["source"], "mcp");
+        assert_eq!(d["token_name"], "Claude laptop");
+        assert_eq!(d["token_scope"], "read");
+        assert_eq!(d["credential_id"], cred.to_string());
+
+        for bad in [
+            RecordAiToolCallInput {
+                source: Some("web".into()),
+                ..input()
+            },
+            RecordAiToolCallInput {
+                token_scope: Some("write".into()),
+                ..input()
+            },
+            RecordAiToolCallInput {
+                token_name: Some("".into()),
+                ..input()
+            },
+            RecordAiToolCallInput {
+                token_name: Some("a\nb".into()),
+                ..input()
+            },
+            RecordAiToolCallInput {
+                token_name: Some("x".repeat(MAX_TOKEN_NAME_LEN + 1)),
+                ..input()
+            },
+        ] {
+            assert!(validate(bad).is_err());
         }
     }
 }

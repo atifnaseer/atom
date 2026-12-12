@@ -29,6 +29,8 @@ export type AuditRecord = {
   targetIds: string[];
   ok: boolean;
   errorCode: string | null;
+  /** MCP calls: the AI agent token's name and scope (never the token). */
+  agent?: { name: string; scope: "read" | "commands" };
 };
 
 /** Where the record ended up: Atom, the server log, or nowhere. */
@@ -48,6 +50,24 @@ export function auditFields(record: AuditRecord) {
       ? record.errorCode
       : "ERROR";
   return { tool, targetIds, errorCode };
+}
+
+const TOKEN_NAME_MAX = 64;
+
+/** A token name Atom accepts: printable, at most 64 characters. */
+function tokenName(name: string): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: strips control characters
+  const clean = name.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim();
+  return [...(clean || "unnamed")].slice(0, TOKEN_NAME_MAX).join("");
+}
+
+function agentFields(record: AuditRecord) {
+  if (!record.agent) return {};
+  return {
+    source: "mcp",
+    tokenName: tokenName(record.agent.name),
+    tokenScope: record.agent.scope,
+  };
 }
 
 function atomRefusal(error: unknown): string {
@@ -82,6 +102,7 @@ export function createAuditSink(
               targetIds,
               ok: record.ok,
               ...(errorCode ? { errorCode } : {}),
+              ...agentFields(record),
             },
           },
         });
@@ -102,6 +123,13 @@ export function createAuditSink(
           targets: targetIds,
           ok: record.ok,
           error_code: errorCode,
+          ...(record.agent
+            ? {
+                source: "mcp",
+                token_name: tokenName(record.agent.name),
+                token_scope: record.agent.scope,
+              }
+            : {}),
           atom_audit: atomError,
         }),
       );
