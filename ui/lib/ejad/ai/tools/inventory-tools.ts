@@ -14,6 +14,7 @@ import {
   channelRow,
   deviceRow,
   devicesInGroups,
+  includeChildGroupsField,
   requireWorkspace,
   resolveDevice,
   resolveGroupSubtree,
@@ -107,8 +108,9 @@ const listDevicesInput = z
       .min(1)
       .optional()
       .describe(
-        "Only devices in this group or any group below it (group ID or exact name).",
+        "Only devices in this group (group ID or exact name); see include_child_groups.",
       ),
+    include_child_groups: includeChildGroupsField,
     status: z
       .enum(["active", "inactive", "suspended"])
       .optional()
@@ -130,10 +132,19 @@ const DEVICE_STATUSES = ["active", "inactive", "suspended"] as const;
 /** list_devices for a group: the group and every group below it. */
 async function listDevicesInGroup(
   call: ToolCall,
-  input: { group?: string; status?: string; search?: string },
+  input: {
+    group?: string;
+    include_child_groups?: boolean;
+    status?: string;
+    search?: string;
+  },
   limit: number,
 ) {
-  const subtree = await resolveGroupSubtree(call, input.group as string);
+  const subtree = await resolveGroupSubtree(
+    call,
+    input.group as string,
+    input.include_child_groups ?? true,
+  );
   const { devices, complete } = await devicesInGroups(call, subtree.groupIds, {
     status: input.status,
     q: input.search,

@@ -7,6 +7,7 @@ import { MAX_RANGE_MS } from "@/lib/ejad/ai/config";
 import {
   deviceRow,
   devicesInGroups,
+  includeChildGroupsField,
   messageRow,
   messagesResult,
   nanos,
@@ -193,8 +194,9 @@ const silentInput = z
       .min(1)
       .optional()
       .describe(
-        "Only devices in this group or any group below it (group ID or exact name).",
+        "Only devices in this group (group ID or exact name); see include_child_groups.",
       ),
+    include_child_groups: includeChildGroupsField,
     limit: z.number().int().min(1).optional(),
   })
   .strict();
@@ -211,8 +213,12 @@ export const listSilentDevices: ToolDefinition<z.infer<typeof silentInput>> = {
     const devices: Device[] = [];
     let deviceTotal = 0;
     if (input.group) {
-      // The group and every group below it.
-      const subtree = await resolveGroupSubtree(call, input.group);
+      // The group and, by default, every group below it.
+      const subtree = await resolveGroupSubtree(
+        call,
+        input.group,
+        input.include_child_groups ?? true,
+      );
       const found = await devicesInGroups(call, subtree.groupIds, {
         status: "active",
       });

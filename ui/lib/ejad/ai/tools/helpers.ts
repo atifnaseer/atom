@@ -34,6 +34,14 @@ import {
 import { isUuid, messageDate, type ReaderMessage } from "@/lib/ejad/messages";
 import { storeState } from "@/lib/ejad/store-messages";
 
+/** Whether a group filter also covers the groups below it. */
+export const includeChildGroupsField = z
+  .boolean()
+  .optional()
+  .describe(
+    "With group: also include devices in the groups below it. Default true; false = only devices directly in the group.",
+  );
+
 /** Optional workspace override on every workspace tool. */
 export const workspaceField = z
   .guid()
@@ -138,13 +146,14 @@ export const MAX_SUBTREE_DEVICES = 1000;
 const DEVICE_PAGE = 100;
 
 /**
- * The group `ref` and every group below it. Atom's parentGroupId filter
- * matches direct members only, so "devices in Ground Floor" must also ask
- * Kitchen, Entrance and the rest.
+ * The group `ref` and, with `includeChildren` (the default), every group
+ * below it. Atom's parentGroupId filter matches direct members only, so
+ * "devices in Ground Floor" must also ask Kitchen, Entrance and the rest.
  */
 export async function resolveGroupSubtree(
   call: ToolCall,
   ref: string,
+  includeChildren = true,
 ): Promise<{ group: ObjectGroup; groupIds: string[]; complete: boolean }> {
   const tenantId = requireWorkspace(call);
   const groups = await fetchAllObjectGroups(call.deps.gql, tenantId);
@@ -159,7 +168,9 @@ export async function resolveGroupSubtree(
     throw new ToolError("AMBIGUOUS", "Several groups match; use the group ID.");
   const group = found[0];
   call.targets.add(group.id);
-  const all = [group.id, ...descendantIds(groups, group.id)];
+  const all = includeChildren
+    ? [group.id, ...descendantIds(groups, group.id)]
+    : [group.id];
   return {
     group,
     groupIds: all.slice(0, MAX_SUBTREE_GROUPS),

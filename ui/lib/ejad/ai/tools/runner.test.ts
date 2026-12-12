@@ -230,6 +230,19 @@ describe("list_devices", () => {
       DEV1,
       DEV2,
     ]);
+    // include_child_groups: false → only devices directly in the group.
+    const direct = data(
+      await runTool(
+        "list_devices",
+        { group: "Cold rooms", include_child_groups: false },
+        world.ctx,
+        world.deps,
+      ),
+    );
+    expect((direct.devices as { id: string }[]).map((d) => d.id)).toEqual([
+      DEV1,
+    ]);
+    expect(direct.groupsSearched).toBe(1);
     const inactive = data(
       await runTool(
         "list_devices",
@@ -513,6 +526,20 @@ describe("list_silent_devices", () => {
     ]);
     expect(result.checkedDevices).toBe(2);
     expect(result.complete).toBe(true);
+  });
+
+  it("can leave child groups out", async () => {
+    const world = createWorld();
+    const result = data(
+      await runTool(
+        "list_silent_devices",
+        { minutes: 30, group: "Cold rooms", include_child_groups: false },
+        world.ctx,
+        world.deps,
+      ),
+    );
+    expect(result.checkedDevices).toBe(1);
+    expect(result.silent).toEqual([]);
   });
 
   it("includes devices in child groups when filtering by group", async () => {
