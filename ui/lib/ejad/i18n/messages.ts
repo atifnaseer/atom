@@ -2644,8 +2644,8 @@ export const messages = {
     ar: "تفعيل المساعد الذكي",
   },
   "workspaces.aiAssistantHint": {
-    en: "Members can ask the AI assistant about this workspace. Turn off to hide it and refuse its requests.",
-    ar: "يمكن للأعضاء سؤال المساعد الذكي عن مساحة العمل هذه. أوقفه لإخفائه ورفض طلباته.",
+    en: "Members can ask the AI assistant about this workspace, and AI agents (MCP) can use it. Turn off to hide the assistant and refuse both.",
+    ar: "يمكن للأعضاء سؤال المساعد الذكي عن مساحة العمل هذه، ويمكن لوكلاء الذكاء الاصطناعي (MCP) استخدامها. أوقفه لإخفاء المساعد ورفض الاثنين.",
   },
   "server.aiAssistantDisabled": {
     en: "The AI assistant is turned off for this workspace.",

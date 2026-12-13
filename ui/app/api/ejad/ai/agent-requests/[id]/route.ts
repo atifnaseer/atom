@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { getServerSession, getServerToken } from "@/lib/auth/session";
 import { ABILITY_DENIED, type Ability } from "@/lib/ejad/access";
 import { atomErrorResponse, fail, loadAccess } from "@/lib/ejad/access-server";
+import {
+  ASSISTANT_DISABLED,
+  loadAssistantWorkspace,
+} from "@/lib/ejad/ai/assistant/server";
 import { runAiTool } from "@/lib/ejad/ai/tools";
 import { createAuditSink } from "@/lib/ejad/ai/tools/audit";
 import {
@@ -96,6 +100,14 @@ export async function GET(_request: Request, ctx: Ctx) {
 export async function POST(_request: Request, ctx: Ctx) {
   const g = await guard(ctx, "manage");
   if ("error" in g) return g.error;
+  // An Admin may have turned AI off for the workspace since the request.
+  try {
+    const workspace = await loadAssistantWorkspace(g.entry.workspaceId);
+    if (!workspace?.enabled)
+      return fail(ASSISTANT_DISABLED, 403, "AI_DISABLED");
+  } catch (error) {
+    return atomErrorResponse(error);
+  }
   const store = sharedConfirmationStore();
   const now = Date.now();
   const entry = store.approve(g.entry.id, g.entityId, g.entry.workspaceId, now);

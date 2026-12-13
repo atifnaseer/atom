@@ -189,6 +189,19 @@ Rules:
   Audit: one `ai.assistant_question` row per question (recordAiToolCall
   with tool `assistant_question`, toolCallCount, tokenCount, ok or error
   code; never the text) plus the usual row per tool call.
+- AI switch and workspace settings (Phase A3.1): "AI assistant enabled"
+  also covers MCP. /api/mcp reads the agent's workspace with the agent's
+  own token on every request and answers 403 AI_DISABLED when the switch
+  is off (502 ATOM_UNAVAILABLE when the workspace cannot be read: fail
+  closed); approving a pending MCP request in the app is refused the same
+  way. Atom's `updateTenant` (name, tags, metadata, attributes) needs
+  platform `manage`, or tenant `manage` plus tenant `role.manage`, i.e. a
+  workspace Admin; Operators (tenant `manage` only) are refused by Atom
+  itself (test m57). Ejad's tenant writers are the workspace edit dialog
+  (Edit shown only to platform admins and workspace Admins), workspace
+  creation (createTenant, platform `manage`) and role repair (roles and
+  blocks only). Atom's Administration → Tenants page still offers Edit to
+  others; it now shows Atom's refusal.
 
 ## Go-live notes
 

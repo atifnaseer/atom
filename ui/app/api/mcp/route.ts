@@ -4,7 +4,9 @@
 //   2. Authorization: Bearer <AI agent token>, checked with Atom (401 when
 //      missing, invalid, expired or revoked; 403 for other tokens);
 //   3. counts against the token's rate limit (AI_RATE_LIMIT_PER_MINUTE);
-//   4. runs initialize / tools/list / tools/call on a fresh MCP server.
+//   4. the token's workspace must have "AI assistant enabled" on (read with
+//      the token itself; refused when off or unreadable);
+//   5. runs initialize / tools/list / tools/call on a fresh MCP server.
 // No AI model is called here. Tokens are never logged.
 
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -12,6 +14,8 @@ import { aiRateLimitPerMinute, mcpAllowedOrigins } from "@/lib/ejad/ai/config";
 import { authenticateAgent, isAuthFailure } from "@/lib/ejad/ai/mcp/auth";
 import { originAllowed, sharedRateLimiter } from "@/lib/ejad/ai/mcp/limits";
 import { createMcpServer } from "@/lib/ejad/ai/mcp/server";
+import { agentWorkspaceSwitch } from "@/lib/ejad/ai/mcp/workspace-switch";
+import { graphqlWithToken } from "@/lib/ejad/ai/tools/graphql";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +66,23 @@ async function handle(request: Request): Promise<Response> {
       "RATE_LIMITED",
       "Too many requests for this AI agent token; slow down.",
       { "retry-after": String(retryAfter) },
+    );
+
+  const aiSwitch = await agentWorkspaceSwitch(
+    graphqlWithToken(auth.token),
+    auth.agent.workspaceId,
+  );
+  if (aiSwitch === "off")
+    return refuse(
+      403,
+      "AI_DISABLED",
+      "The AI assistant is turned off for this workspace.",
+    );
+  if (aiSwitch === "unknown")
+    return refuse(
+      502,
+      "ATOM_UNAVAILABLE",
+      "The workspace could not be checked right now; try again.",
     );
 
   // Stateless: no sessions and no server-initiated stream.
