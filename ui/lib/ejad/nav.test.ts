@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isEjadPath,
   isNavGroup,
   NAV_SECTIONS,
   type NavEntry,
@@ -72,10 +73,12 @@ describe("visibleNavSections", () => {
 });
 
 describe("Overview section", () => {
-  it("links Home, Workspaces and Users", () => {
+  it("links Home, Workspaces, AI agents, AI approvals and Users", () => {
     expect(hrefs(NAV_SECTIONS[0].items)).toEqual([
       "/dashboard",
       "/workspaces",
+      "/ai/tokens",
+      "/ai/approvals",
       "/users",
     ]);
   });
@@ -85,7 +88,12 @@ describe("Overview section", () => {
       hrefs(
         visibleNavSections(false, undefined, { platformAdmin })[0]?.items ?? [],
       );
-    expect(overview(false)).toEqual(["/dashboard", "/workspaces"]);
+    expect(overview(false)).toEqual([
+      "/dashboard",
+      "/workspaces",
+      "/ai/tokens",
+      "/ai/approvals",
+    ]);
     expect(overview(true)).toContain("/users");
   });
 });
@@ -98,5 +106,16 @@ describe("sectionIsActive", () => {
   });
   it("does not confuse /device-groups with /groups", () => {
     expect(sectionIsActive("/device-groups", admin)).toBe(false);
+  });
+});
+
+describe("AI agent pages", () => {
+  it("are Ejad pages (translated), including the request pages", () => {
+    expect(isEjadPath("/ai/tokens")).toBe(true);
+    expect(isEjadPath("/ai/approvals")).toBe(true);
+    expect(
+      isEjadPath("/ai/requests/0f1e2d3c-4b5a-4968-8776-655443322110"),
+    ).toBe(true);
+    expect(isEjadPath("/aim")).toBe(false);
   });
 });

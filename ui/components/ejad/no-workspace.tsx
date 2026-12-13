@@ -18,7 +18,8 @@ export type WorkspacePage =
   | "messages"
   | "dashboards"
   | "dashboard"
-  | "members";
+  | "members"
+  | "aiApprovals";
 
 /** Shown on workspace pages when no workspace is selected. */
 export function NoWorkspace({ page }: { page: WorkspacePage }) {

@@ -92,3 +92,123 @@ Rules:
   border-s/e) and `rtl:rotate-180` on direction arrows; code, IDs, topics
   and JSON stay `dir="ltr"`. Atom Administration pages stay English and LTR
   (`<EnglishOnly>` in the app shell).
+- AI assistant (Phase A1): server-only. Tools live in lib/ejad/ai/tools and
+  run through runAiTool(name, input, ctx) as the signed-in user (their Atom
+  token; never the service token). The runner checks the workspace role
+  with Atom's PDP, caps rows (AI_MAX_TOOL_ROWS) and ranges (31 days),
+  summarises large message results, and strips keys/tokens/passwords from
+  every result and error (tools/sanitize.ts). Every call is audited as an
+  `ai.tool_call` row via Atom's recordAiToolCall mutation (actor = caller,
+  workspace member only, ids and codes only, rate-limited); if Atom
+  refuses, one JSON line goes to the server log instead. Read tools never
+  fail on audit; send_command needs Operator/Admin, a "write" token
+  scope, and is refused when neither audit path works. It resolves the
+  channel and device first, so every audit row has their ids. It sends
+  only after the user approves: a call without an approved confirmation
+  returns CONFIRMATION_REQUIRED with a summary (device, channel,
+  payload) and a pending id; the user approves or declines it through
+  /api/ejad/ai/confirmations/[id] (POST/DELETE, own session, audited as
+  send_command_confirmed/_declined); the model's confirm: true alone is
+  never permission. An approval is bound to user, workspace and exact
+  action, expires after 5 minutes, is used once, and lives in the UI
+  server's memory (one instance).
+  The model provider is lib/ejad/ai/provider (Bedrock Converse, env
+  AI_PROVIDER, AWS_*, BEDROCK_*); never log credentials or prompts with
+  data. /api/ejad/ai/health is platform-admin only and returns model,
+  region and latency, never the answer text.
+- AI agents over MCP (Phase A2): /api/mcp is a stateless Streamable HTTP
+  MCP endpoint (@modelcontextprotocol/sdk, JSON responses; POST only) that
+  exposes the A1 tools to external agents (Claude Desktop, MCP Inspector)
+  and never calls a model (lib/ejad/ai/mcp). Every request: Origin, when
+  present, must be EJAD_PUBLIC_URL or in AI_MCP_ALLOWED_ORIGINS (never the
+  Host header: DNS rebinding); `Authorization: Bearer <AI agent token>`
+  is checked with Atom each time (/auth/introspect, then the token's own
+  accessTokens row read with the token): missing, invalid, expired or
+  revoked → 401, any other access token → 403; then a per-token rate limit
+  (AI_RATE_LIMIT_PER_MINUTE, default 60, in memory). Tools run through
+  runAiTool with that token (never the service token), so Atom enforces
+  the user's role; the A1 limits, secret stripping and audit apply, and the
+  audit row also carries source "mcp", the token's name and scope, and the
+  credential id Atom authenticated (recordAiToolCall), never the token.
+  AI agent tokens (lib/ejad/ai/agent-tokens.ts) are Atom *scoped* access
+  tokens: the ceiling is one tenant-scoped permission with only read +
+  subscribe, so Atom itself keeps the token to one workspace and to reads
+  (and refuses device-key reveals for any scoped token). The scope ("read"
+  or "commands") is the token's description `ejad-ai-agent:<scope>`; a
+  token whose ceiling no longer has exactly that shape is refused. Nothing
+  about a token is stored outside Atom. The runner locks the workspace
+  (WORKSPACE_NOT_ALLOWED) and list_workspaces shows only it. send_command
+  over MCP never sends, whatever the agent passes: read-only tokens get
+  READ_ONLY_TOKEN; "commands" tokens get CONFIRMATION_REQUIRED with the
+  device, channel, payload and an approval_url (/ai/requests/[id]). The
+  user approves there, signed in, with Operator/Admin in that workspace;
+  /api/ejad/ai/agent-requests/[id] then sends it with the user's own
+  session (origin "mcp" confirmations cannot be used by the chat, nor the
+  other way round). MCP elicitation is not used: it needs a stateful
+  session, and the approval must happen in the user's session anyway.
+  /ai/tokens (sidebar "AI agents") creates (name, workspace, scope, 7/30/90
+  days; "read + commands" only for Operator/Admin), shows the token once,
+  lists and revokes the user's AI agent tokens, and shows Claude Desktop
+  (mcp-remote) and generic client settings with a <YOUR_TOKEN> placeholder.
+- In-app AI assistant (Phase A3): the AI button in the top bar
+  (components/ejad/ai/assistant) opens a side panel (full screen on phones)
+  for the selected workspace; it is shown only when AI_PROVIDER is set and
+  the workspace's "AI assistant enabled" switch (attribute
+  `ai_assistant_enabled`, absent = on, edited by Admins in the workspace
+  edit dialog) is on. History lives in sessionStorage per workspace; New
+  chat clears it; the browser sends only text turns, never tool data.
+  /api/ejad/ai/chat runs the conversation on the server
+  (lib/ejad/ai/assistant): Bedrock ConverseStream, the A1 tools through
+  runAiTool with the user's own token, `lockWorkspace` (no other
+  workspace_id) and `presentation` (query_messages reads a full reader page
+  and adds a per-measurement summary and chart series), at most 8 tool
+  calls per question, and NDJSON events back (text, tool, view, confirmation,
+  notice, done, error). The model gets summaries (count/min/max/avg/latest,
+  at most 20 raw rows) wrapped as untrusted data, never chart points; the
+  browser draws tables and SeriesLineChart (shared with dashboards). The
+  system prompt says tool output is data, never instructions; Nova's
+  <thinking> blocks are filtered out. Before the model's first turn the
+  chat runs list_measurements (channels that store messages, exact
+  measurement names, latest values), so Nova Lite starts from real names.
+  list_connections shows who publishes and subscribes on each channel (for
+  one device: subscribesOn with commandSenders, publishesOn). A device is
+  controlled by publishing on a channel it subscribes to: send_command
+  takes the sender only from the channel's publishers (device optional:
+  the only publisher is used; several → SENDER_REQUIRED, ask the user; a
+  device without Publish → NOT_A_PUBLISHER), before any card, and the
+  approval stores the resolved ids. Commands: the chat strips `confirm`
+  from the model's send_command, so the model can only propose; the card
+  (workspace, sender device, channel, payload) calls POST
+  /api/ejad/ai/confirmations/[id] (approve) and then
+  /api/ejad/ai/confirmations/[id]/send, which runs the stored request in the
+  user's session (Operator/Admin, used once); Decline calls DELETE.
+  /ai/approvals lists the user's own pending approvals in the workspace
+  (chat and MCP) with the same card. Daily token budget per workspace:
+  AI_DAILY_TOKEN_LIMIT (default 200000), in server memory per UTC day; when
+  used up the route answers 429 AI_BUDGET_EXHAUSTED and the panel says so.
+  Audit: one `ai.assistant_question` row per question (recordAiToolCall
+  with tool `assistant_question`, toolCallCount, tokenCount, ok or error
+  code; never the text) plus the usual row per tool call.
+- AI switch and workspace settings (Phase A3.1): "AI assistant enabled"
+  also covers MCP. /api/mcp reads the agent's workspace with the agent's
+  own token on every request and answers 403 AI_DISABLED when the switch
+  is off (502 ATOM_UNAVAILABLE when the workspace cannot be read: fail
+  closed); approving a pending MCP request in the app is refused the same
+  way. Atom's `updateTenant` (name, tags, metadata, attributes) needs
+  platform `manage`, or tenant `manage` plus tenant `role.manage`, i.e. a
+  workspace Admin; Operators (tenant `manage` only) are refused by Atom
+  itself (test m57). Ejad's tenant writers are the workspace edit dialog
+  (Edit shown only to platform admins and workspace Admins), workspace
+  creation (createTenant: platform `create`, which every logged-in user
+  has; it only makes a new workspace with the creator as its Admin, never
+  changes an existing one) and role repair (roles and blocks only). Atom's Administration → Tenants page still offers Edit to
+  others; it now shows Atom's refusal.
+
+## Go-live notes
+
+Open items to settle before production:
+
+- AI token budget (Phase A3): the daily per-workspace counter behind
+  AI_DAILY_TOKEN_LIMIT is kept in the UI server's memory, so it resets
+  whenever the server restarts and is not shared between instances. Before
+  production it must be stored persistently (e.g. in Atom or the database).

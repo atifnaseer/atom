@@ -17,6 +17,10 @@ import { useI18n } from "@/components/ejad/i18n-provider";
 import { PageHeader } from "@/components/ejad/page-header";
 import { StatusBadge } from "@/components/ejad/status-badge";
 import { useAccess } from "@/components/ejad/use-access";
+import {
+  useWorkspaceList,
+  WORKSPACE_LIST_KEY,
+} from "@/components/ejad/workspaces/use-workspace-list";
 import { WorkspaceCreateDialog } from "@/components/ejad/workspaces/workspace-create-dialog";
 import { WorkspaceDeleteDialog } from "@/components/ejad/workspaces/workspace-delete-dialog";
 import { WorkspaceEditDialog } from "@/components/ejad/workspaces/workspace-edit-dialog";
@@ -32,11 +36,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { WorkspaceRoleKey } from "@/lib/ejad/access";
-import { WORKSPACES_QUERY, type Workspace } from "@/lib/ejad/workspaces";
-import { graphqlClient } from "@/lib/graphql/client";
+import type { Workspace } from "@/lib/ejad/workspaces";
 import { GLOBAL_TENANT } from "@/lib/tenant/context";
 
-const QUERY_KEY = ["ejad-workspaces"];
 const HOME = "/dashboard";
 
 export function WorkspacesView() {
@@ -47,15 +49,7 @@ export function WorkspacesView() {
   const [editing, setEditing] = React.useState<Workspace | null>(null);
   const [deleting, setDeleting] = React.useState<Workspace | null>(null);
 
-  const { data, error, isPending, refetch } = useQuery({
-    queryKey: QUERY_KEY,
-    queryFn: ({ signal }) =>
-      graphqlClient<{ tenants: { total: number; items: Workspace[] } }>({
-        query: WORKSPACES_QUERY,
-        signal,
-      }),
-  });
-  const workspaces = data?.tenants.items ?? [];
+  const { workspaces, error, isPending, refetch } = useWorkspaceList();
   const access = useAccess();
   const ids = workspaces.map((workspace) => workspace.id).slice(0, 100);
   const { data: roles } = useQuery({
@@ -75,7 +69,7 @@ export function WorkspacesView() {
   });
 
   function refresh() {
-    queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+    queryClient.invalidateQueries({ queryKey: WORKSPACE_LIST_KEY });
     queryClient.invalidateQueries({ queryKey: ["tenant-switcher"] });
     queryClient.invalidateQueries({ queryKey: ["ejad-workspace-roles"] });
   }

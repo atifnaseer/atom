@@ -14,6 +14,7 @@ import {
   routeFromName,
   updateWorkspaceInput,
   validateRoute,
+  workspaceListFrom,
 } from "@/lib/ejad/workspaces";
 
 describe("validateRoute", () => {
@@ -229,5 +230,22 @@ describe("DEFAULT_DEVICE_TYPES", () => {
       expect(d.profile).toMatchObject({ objectKind: "entity", kind: "device" });
       expect(d.version).toMatchObject({ version: 1, status: "active" });
     }
+  });
+});
+
+describe("workspaceListFrom", () => {
+  it("reads the list and refuses other shapes", () => {
+    const ws = { id: "a", name: "A" };
+    expect(
+      workspaceListFrom({
+        tenants: { total: 1, items: [ws, null, { id: 1 }] },
+      }),
+    ).toEqual({
+      total: 1,
+      items: [ws],
+    });
+    expect(() => workspaceListFrom({ tenants: { items: {} } })).toThrow();
+    expect(() => workspaceListFrom({ message: "Forbidden" })).toThrow();
+    expect(() => workspaceListFrom(null)).toThrow();
   });
 });

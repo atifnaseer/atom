@@ -373,15 +373,7 @@ impl TenantMutation {
         let details = serde_json::json!({});
 
         let result = async {
-            crate::auth::require_any_capability(
-                state.pool(),
-                &auth,
-                &[
-                    ("manage", Scope::Platform),
-                    ("manage", Scope::Tenant(tenant_id)),
-                ],
-            )
-            .await?;
+            require_tenant_settings(state.pool(), &auth, tenant_id).await?;
             tenant_repo::update_tenant_with_audit(
                 state.pool(),
                 state.config.events.enabled(),
@@ -1093,6 +1085,23 @@ async fn can_list_all_tenants(pool: &crate::db::Database, auth: &AuthContext) ->
         }
     }
     Ok(false)
+}
+
+/// Gate for changing a tenant's settings (`updateTenant`: name, alias, tags,
+/// attributes). Platform `manage` passes. Inside the tenant, `manage` alone is
+/// not enough: it is also held by operators who run the tenant's devices and
+/// resources, so settings also need `role.manage` in the tenant, which only
+/// tenant administrators hold.
+pub(crate) async fn require_tenant_settings(
+    pool: &crate::db::Database,
+    auth: &AuthContext,
+    tenant_id: uuid::Uuid,
+) -> std::result::Result<(), AppError> {
+    if has_capability_in_scope(pool, auth, "manage", Scope::Platform).await? {
+        return Ok(());
+    }
+    require_capability(pool, auth, "manage", Scope::Tenant(tenant_id)).await?;
+    require_capability(pool, auth, "role.manage", Scope::Tenant(tenant_id)).await
 }
 
 #[cfg(test)]

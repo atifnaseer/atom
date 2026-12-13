@@ -146,6 +146,7 @@ export const messages = {
   "nav.messages": { en: "Messages", ar: "الرسائل" },
   "nav.dashboards": { en: "Dashboards", ar: "لوحات المعلومات" },
   "nav.members": { en: "Members", ar: "الأعضاء" },
+  "nav.aiAgents": { en: "AI agents", ar: "وكلاء الذكاء الاصطناعي" },
   "nav.needsWorkspace": {
     en: "Select a workspace in the Workspace switcher above to use these pages.",
     ar: "اختر مساحة عمل من قائمة مساحات العمل في الأعلى لاستخدام هذه الصفحات.",
@@ -353,6 +354,98 @@ export const messages = {
     ar: "إدارة المستخدمين متاحة لمسؤولي المنصة فقط.",
   },
   "server.csvEmpty": { en: "The CSV file is empty.", ar: "ملف CSV فارغ." },
+  "server.aiHealthDenied": {
+    en: "Only platform admins can check the AI provider.",
+    ar: "فحص مزود الذكاء الاصطناعي متاح لمسؤولي المنصة فقط.",
+  },
+  "server.aiConfirmationGone": {
+    en: "This confirmation has expired or does not exist.",
+    ar: "انتهت صلاحية هذا التأكيد أو أنه غير موجود.",
+  },
+  "server.aiNoProvider": {
+    en: "AI_PROVIDER is not set.",
+    ar: "لم يتم تعيين AI_PROVIDER.",
+  },
+  "server.aiBadProvider": {
+    en: "AI_PROVIDER must be one of: bedrock.",
+    ar: "يجب أن تكون قيمة AI_PROVIDER إحدى القيم: bedrock.",
+  },
+  "server.aiNoRegion": {
+    en: "AWS_REGION is not set.",
+    ar: "لم يتم تعيين AWS_REGION.",
+  },
+  "server.aiBadRegion": {
+    en: "AWS_REGION is not a valid region.",
+    ar: "قيمة AWS_REGION ليست منطقة صالحة.",
+  },
+  "server.aiNoModel": {
+    en: "BEDROCK_MODEL_ID is not set.",
+    ar: "لم يتم تعيين BEDROCK_MODEL_ID.",
+  },
+  "server.aiBadEndpoint": {
+    en: "BEDROCK_ENDPOINT_URL is not a URL.",
+    ar: "قيمة BEDROCK_ENDPOINT_URL ليست رابطًا صالحًا.",
+  },
+  "server.aiEndpointScheme": {
+    en: "BEDROCK_ENDPOINT_URL must be http(s).",
+    ar: "يجب أن يبدأ BEDROCK_ENDPOINT_URL بـ http أو https.",
+  },
+  "server.aiKeyPair": {
+    en: "Set both AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, or neither.",
+    ar: "عيّن AWS_ACCESS_KEY_ID وAWS_SECRET_ACCESS_KEY معًا، أو اتركهما فارغين.",
+  },
+  "server.aiAccessDenied": {
+    en: "The AI provider refused the credentials or model access.",
+    ar: "رفض مزود الذكاء الاصطناعي بيانات الاعتماد أو الوصول إلى النموذج.",
+  },
+  "server.aiUnrecognized": {
+    en: "The AI provider did not recognise the credentials.",
+    ar: "لم يتعرّف مزود الذكاء الاصطناعي على بيانات الاعتماد.",
+  },
+  "server.aiThrottling": {
+    en: "The AI provider is rate limiting requests; try again shortly.",
+    ar: "يحدّ مزود الذكاء الاصطناعي من عدد الطلبات؛ حاول مرة أخرى بعد قليل.",
+  },
+  "server.aiQuota": {
+    en: "The AI provider quota is used up.",
+    ar: "استُنفدت حصة مزود الذكاء الاصطناعي.",
+  },
+  "server.aiValidation": {
+    en: "The AI provider rejected the request.",
+    ar: "رفض مزود الذكاء الاصطناعي الطلب.",
+  },
+  "server.aiModelNotFound": {
+    en: "The configured AI model was not found in this region.",
+    ar: "لم يُعثر على نموذج الذكاء الاصطناعي المحدد في هذه المنطقة.",
+  },
+  "server.aiModelTimeout": {
+    en: "The AI model did not answer in time.",
+    ar: "لم يستجب نموذج الذكاء الاصطناعي في الوقت المحدد.",
+  },
+  "server.aiModelNotReady": {
+    en: "The AI model is not ready yet.",
+    ar: "نموذج الذكاء الاصطناعي ليس جاهزًا بعد.",
+  },
+  "server.aiUnavailable": {
+    en: "The AI provider is unavailable.",
+    ar: "مزود الذكاء الاصطناعي غير متاح.",
+  },
+  "server.aiInternal": {
+    en: "The AI provider had an internal error.",
+    ar: "حدث خطأ داخلي لدى مزود الذكاء الاصطناعي.",
+  },
+  "server.aiAborted": {
+    en: "The AI request was cancelled.",
+    ar: "أُلغي طلب الذكاء الاصطناعي.",
+  },
+  "server.aiUnreachable": {
+    en: "The AI provider could not be reached.",
+    ar: "تعذّر الوصول إلى مزود الذكاء الاصطناعي.",
+  },
+  "server.aiProviderError": {
+    en: "The AI provider returned an error.",
+    ar: "أعاد مزود الذكاء الاصطناعي خطأ.",
+  },
   "server.csvNoDevices": {
     en: "The CSV file has no devices.",
     ar: "لا يحتوي ملف CSV على أي أجهزة.",
@@ -2168,6 +2261,411 @@ export const messages = {
   "server.channelElsewhere": {
     en: "A selected channel is not in this workspace.",
     ar: "إحدى القنوات المختارة لا تتبع مساحة العمل هذه.",
+  },
+  // ── AI agents (Phase A2) ────────────────────────────────────────────────
+  "page.aiTokens.title": { en: "AI agents", ar: "وكلاء الذكاء الاصطناعي" },
+  "page.aiTokens.description": {
+    en: "Tokens that let an AI agent such as Claude Desktop read one workspace through MCP.",
+    ar: "رموز تتيح لوكيل ذكاء اصطناعي مثل Claude Desktop قراءة مساحة عمل واحدة عبر MCP.",
+  },
+  "aiTokens.create": { en: "New token", ar: "رمز جديد" },
+  "aiTokens.createTitle": {
+    en: "New AI agent token",
+    ar: "رمز وكيل ذكاء اصطناعي جديد",
+  },
+  "aiTokens.createDescription": {
+    en: "The token works for one workspace only, until it expires or you revoke it.",
+    ar: "يعمل الرمز لمساحة عمل واحدة فقط، حتى تنتهي صلاحيته أو تلغيه.",
+  },
+  "aiTokens.name": { en: "Name", ar: "الاسم" },
+  "aiTokens.namePlaceholder": {
+    en: "e.g. Claude on my laptop",
+    ar: "مثال: Claude على حاسوبي",
+  },
+  "aiTokens.nameRequired": { en: "Name is required.", ar: "الاسم مطلوب." },
+  "aiTokens.workspace": { en: "Workspace", ar: "مساحة العمل" },
+  "aiTokens.workspacePlaceholder": {
+    en: "Pick a workspace",
+    ar: "اختر مساحة عمل",
+  },
+  "aiTokens.workspaceRequired": {
+    en: "Pick a workspace.",
+    ar: "اختر مساحة عمل.",
+  },
+  "aiTokens.scope": { en: "Scope", ar: "الصلاحية" },
+  "aiTokens.scope.read": { en: "Read-only", ar: "قراءة فقط" },
+  "aiTokens.scope.commands": {
+    en: "Read + commands",
+    ar: "قراءة + أوامر",
+  },
+  "aiTokens.scopeReadHint": {
+    en: "Devices, channels, groups, dashboards and stored messages.",
+    ar: "الأجهزة والقنوات والمجموعات ولوحات المعلومات والرسائل المخزنة.",
+  },
+  "aiTokens.scopeCommandsHint": {
+    en: "Also lets the agent ask to send commands. You approve each command in Ejad before it is sent.",
+    ar: "يتيح للوكيل أيضًا طلب إرسال أوامر. توافق على كل أمر في إجاد قبل إرساله.",
+  },
+  "aiTokens.commandsNeedRole": {
+    en: "Only Operators and Admins of this workspace can create read + commands tokens.",
+    ar: "يمكن للمشغّلين والمسؤولين في مساحة العمل هذه فقط إنشاء رموز القراءة والأوامر.",
+  },
+  "aiTokens.expiry": { en: "Expires after", ar: "تنتهي الصلاحية بعد" },
+  "aiTokens.expiryDays": {
+    en: { one: "{count} day", other: "{count} days" },
+    ar: {
+      zero: "{count} يوم",
+      one: "يوم واحد",
+      two: "يومين",
+      few: "{count} أيام",
+      many: "{count} يومًا",
+      other: "{count} يوم",
+    },
+  },
+  "aiTokens.created": { en: "Token created", ar: "تم إنشاء الرمز" },
+  "aiTokens.shownOnce": {
+    en: "Copy this token now. It is shown only once and Ejad cannot show it again.",
+    ar: "انسخ هذا الرمز الآن. يظهر مرة واحدة فقط ولا يمكن لإجاد عرضه مرة أخرى.",
+  },
+  "aiTokens.copyToken": { en: "Copy token", ar: "نسخ الرمز" },
+  "aiTokens.copiedToken": {
+    en: "I copied the token",
+    ar: "نسخت الرمز",
+  },
+  "aiTokens.workspacesLoadFailed": {
+    en: "Couldn't load your workspaces",
+    ar: "تعذّر تحميل مساحات العمل",
+  },
+  "aiTokens.noWorkspaces": {
+    en: "You are not a member of any workspace yet. Ask a workspace Admin to add you.",
+    ar: "لست عضوًا في أي مساحة عمل بعد. اطلب من مسؤول مساحة العمل إضافتك.",
+  },
+  "aiTokens.loadFailed": {
+    en: "Could not load your AI agent tokens",
+    ar: "تعذّر تحميل رموز وكلاء الذكاء الاصطناعي",
+  },
+  "aiTokens.emptyTitle": {
+    en: "No AI agent tokens yet",
+    ar: "لا توجد رموز لوكلاء الذكاء الاصطناعي بعد",
+  },
+  "aiTokens.emptyHint": {
+    en: "Create a token to connect an AI agent such as Claude Desktop to one workspace.",
+    ar: "أنشئ رمزًا لربط وكيل ذكاء اصطناعي مثل Claude Desktop بمساحة عمل واحدة.",
+  },
+  "aiTokens.expires": { en: "Expires", ar: "تنتهي" },
+  "aiTokens.lastUsed": { en: "Last used", ar: "آخر استخدام" },
+  "aiTokens.never": { en: "Never", ar: "أبدًا" },
+  "aiTokens.expired": { en: "Expired", ar: "منتهي" },
+  "aiTokens.unknownWorkspace": {
+    en: "Unknown workspace",
+    ar: "مساحة عمل غير معروفة",
+  },
+  "aiTokens.revoke": { en: "Revoke", ar: "إلغاء" },
+  "aiTokens.revoking": { en: "Revoking…", ar: "جارٍ الإلغاء…" },
+  "aiTokens.revokeTitle": {
+    en: "Revoke {name}?",
+    ar: "إلغاء {name}؟",
+  },
+  "aiTokens.revokeDescription": {
+    en: "Agents using this token lose access immediately. This cannot be undone.",
+    ar: "يفقد الوكلاء الذين يستخدمون هذا الرمز الوصول فورًا. لا يمكن التراجع عن ذلك.",
+  },
+  "aiTokens.revoked": { en: "Token revoked", ar: "تم إلغاء الرمز" },
+  "aiTokens.settingsTitle": {
+    en: "Connection settings",
+    ar: "إعدادات الاتصال",
+  },
+  "aiTokens.settingsDescription": {
+    en: "Replace <YOUR_TOKEN> with a token from this page. Keep the token secret, like a password.",
+    ar: "استبدل <YOUR_TOKEN> برمز من هذه الصفحة. احفظ الرمز سرًا مثل كلمة المرور.",
+  },
+  "aiTokens.claudeDesktop": { en: "Claude Desktop", ar: "Claude Desktop" },
+  "aiTokens.claudeDesktopHint": {
+    en: "Add this to claude_desktop_config.json (Settings → Developer → Edit config), then restart Claude Desktop. Needs Node.js for npx.",
+    ar: "أضف هذا إلى claude_desktop_config.json (الإعدادات ← المطوّر ← تعديل الإعدادات)، ثم أعد تشغيل Claude Desktop. يتطلب Node.js لتشغيل npx.",
+  },
+  "aiTokens.genericClient": {
+    en: "Other MCP clients",
+    ar: "عملاء MCP الآخرون",
+  },
+  "aiTokens.genericClientHint": {
+    en: "Streamable HTTP transport with a bearer token header.",
+    ar: "نقل Streamable HTTP مع ترويسة رمز Bearer.",
+  },
+  "aiTokens.copySettings": { en: "Copy settings", ar: "نسخ الإعدادات" },
+  "page.aiRequest.title": {
+    en: "Command request from an AI agent",
+    ar: "طلب أمر من وكيل ذكاء اصطناعي",
+  },
+  "page.aiRequest.description": {
+    en: "An AI agent asked to send this command. Nothing is sent unless you approve.",
+    ar: "طلب وكيل ذكاء اصطناعي إرسال هذا الأمر. لن يُرسل شيء ما لم توافق.",
+  },
+  "aiRequest.loadFailed": {
+    en: "Could not load this request",
+    ar: "تعذّر تحميل هذا الطلب",
+  },
+  "aiRequest.device": { en: "Device", ar: "الجهاز" },
+  "aiRequest.channel": { en: "Channel", ar: "القناة" },
+  "aiRequest.payload": { en: "Payload", ar: "الحمولة" },
+  "aiRequest.workspace": { en: "Workspace", ar: "مساحة العمل" },
+  "aiRequest.expires": { en: "Expires", ar: "تنتهي" },
+  "aiRequest.approve": { en: "Approve and send", ar: "موافقة وإرسال" },
+  "aiRequest.approving": { en: "Sending…", ar: "جارٍ الإرسال…" },
+  "aiRequest.decline": { en: "Decline", ar: "رفض" },
+  "aiRequest.declining": { en: "Declining…", ar: "جارٍ الرفض…" },
+  "aiRequest.sent": {
+    en: "The command was sent.",
+    ar: "تم إرسال الأمر.",
+  },
+  "aiRequest.declined": {
+    en: "The request was declined. Nothing was sent.",
+    ar: "تم رفض الطلب. لم يُرسل شيء.",
+  },
+  "aiRequest.cannotApprove": {
+    en: "Your role in this workspace can't send commands. Ask an Operator or Admin.",
+    ar: "دورك في مساحة العمل هذه لا يسمح بإرسال الأوامر. اطلب ذلك من مشغّل أو مسؤول.",
+  },
+  "server.aiTokenCommandsRole": {
+    en: "Only Operators and Admins can create read + commands tokens.",
+    ar: "يمكن للمشغّلين والمسؤولين فقط إنشاء رموز القراءة والأوامر.",
+  },
+  "server.aiTokenBadInput": {
+    en: "Check the token's name, workspace, scope and expiry.",
+    ar: "تحقق من اسم الرمز ومساحة العمل والصلاحية ومدة الصلاحية.",
+  },
+  "server.aiTokenNotFound": {
+    en: "This AI agent token does not exist or was already revoked.",
+    ar: "رمز وكيل الذكاء الاصطناعي هذا غير موجود أو أُلغي مسبقًا.",
+  },
+  "server.aiRequestNotFound": {
+    en: "This request has expired or does not exist.",
+    ar: "انتهت صلاحية هذا الطلب أو أنه غير موجود.",
+  },
+  // ── AI assistant (Phase A3) ─────────────────────────────────────────────
+  "nav.aiApprovals": { en: "AI approvals", ar: "موافقات الذكاء الاصطناعي" },
+  "assistant.open": { en: "AI assistant", ar: "المساعد الذكي" },
+  "assistant.title": { en: "AI assistant", ar: "المساعد الذكي" },
+  "assistant.workspace": {
+    en: "Working in {name}",
+    ar: "يعمل في {name}",
+  },
+  "assistant.newChat": { en: "New chat", ar: "محادثة جديدة" },
+  "assistant.info": { en: "About the assistant", ar: "عن المساعد" },
+  "assistant.infoModel": {
+    en: "Answers are generated by Amazon Nova Lite on AWS Bedrock (region {region}).",
+    ar: "تُولَّد الإجابات بواسطة Amazon Nova Lite على AWS Bedrock (المنطقة {region}).",
+  },
+  "assistant.infoCheck": {
+    en: "The assistant reads your workspace with your own permissions. Check important values before acting on them.",
+    ar: "يقرأ المساعد مساحة عملك بصلاحياتك أنت. تحقق من القيم المهمة قبل الاعتماد عليها.",
+  },
+  "assistant.infoHistory": {
+    en: "The chat is kept only in this browser tab and cleared by New chat.",
+    ar: "تُحفظ المحادثة في علامة التبويب هذه فقط، وتُمسح عند بدء محادثة جديدة.",
+  },
+  "assistant.infoApprovals": {
+    en: "Pending command approvals",
+    ar: "موافقات الأوامر المعلّقة",
+  },
+  "assistant.emptyTitle": {
+    en: "Ask about your devices and data",
+    ar: "اسأل عن أجهزتك وبياناتك",
+  },
+  "assistant.emptyHint": {
+    en: "For example: “What is the average bedroom temperature in the last hour?” or “Which devices have not sent data in the last 10 minutes?”",
+    ar: "مثلًا: «ما متوسط حرارة غرفة النوم في آخر ساعة؟» أو «ما الأجهزة التي لم ترسل بيانات في آخر 10 دقائق؟»",
+  },
+  "assistant.placeholder": {
+    en: "Ask a question…",
+    ar: "اكتب سؤالك…",
+  },
+  "assistant.send": { en: "Send", ar: "إرسال" },
+  "assistant.stop": { en: "Stop", ar: "إيقاف" },
+  "assistant.thinking": { en: "Thinking…", ar: "جارٍ التفكير…" },
+  "assistant.you": { en: "You", ar: "أنت" },
+  "assistant.bot": { en: "Assistant", ar: "المساعد" },
+  "assistant.stopped": {
+    en: "Stopped.",
+    ar: "تم الإيقاف.",
+  },
+  "assistant.failed": {
+    en: "The assistant could not answer. Try again in a moment.",
+    ar: "تعذّر على المساعد الإجابة. حاول مرة أخرى بعد قليل.",
+  },
+  "assistant.tool.list_workspaces": {
+    en: "Checking workspaces",
+    ar: "جارٍ التحقق من مساحات العمل",
+  },
+  "assistant.tool.list_devices": {
+    en: "Looking up devices",
+    ar: "جارٍ البحث في الأجهزة",
+  },
+  "assistant.tool.get_device": { en: "Reading a device", ar: "جارٍ قراءة جهاز" },
+  "assistant.tool.list_channels": {
+    en: "Looking up channels",
+    ar: "جارٍ البحث في القنوات",
+  },
+  "assistant.tool.list_groups": {
+    en: "Looking up groups",
+    ar: "جارٍ البحث في المجموعات",
+  },
+  "assistant.tool.get_latest_values": {
+    en: "Reading latest values",
+    ar: "جارٍ قراءة أحدث القيم",
+  },
+  "assistant.tool.list_measurements": {
+    en: "Checking what data exists",
+    ar: "جارٍ التحقق من البيانات المتاحة",
+  },
+  "assistant.tool.list_connections": {
+    en: "Checking device connections",
+    ar: "جارٍ التحقق من اتصالات الأجهزة",
+  },
+  "assistant.tool.query_messages": {
+    en: "Reading stored messages",
+    ar: "جارٍ قراءة الرسائل المخزنة",
+  },
+  "assistant.tool.list_silent_devices": {
+    en: "Checking for silent devices",
+    ar: "جارٍ البحث عن الأجهزة الصامتة",
+  },
+  "assistant.tool.get_dashboard_list": {
+    en: "Looking up dashboards",
+    ar: "جارٍ البحث في لوحات المعلومات",
+  },
+  "assistant.tool.send_command": {
+    en: "Preparing a command",
+    ar: "جارٍ تجهيز أمر",
+  },
+  "assistant.tool.other": { en: "Working", ar: "جارٍ العمل" },
+  "assistant.toolCalls": {
+    en: { one: "{count} tool call", other: "{count} tool calls" },
+    ar: {
+      zero: "بدون استدعاء أدوات",
+      one: "استدعاء أداة واحد",
+      two: "استدعاءان للأدوات",
+      few: "{count} استدعاءات للأدوات",
+      many: "{count} استدعاءً للأدوات",
+      other: "{count} استدعاء للأدوات",
+    },
+  },
+  "assistant.notice.COMMAND_FORBIDDEN": {
+    en: "Your role in this workspace can't send commands. Ask an Operator or Admin.",
+    ar: "دورك في مساحة العمل هذه لا يسمح بإرسال الأوامر. اطلب ذلك من مشغّل أو مسؤول.",
+  },
+  "assistant.notice.BUDGET_EXHAUSTED": {
+    en: "The AI assistant has used today's allowance for this workspace. Please try again tomorrow.",
+    ar: "استهلك المساعد الذكي حصة اليوم لمساحة العمل هذه. يُرجى المحاولة غدًا.",
+  },
+  "assistant.notice.TOOL_LIMIT": {
+    en: "This question needed too many steps. Try a more specific question.",
+    ar: "احتاج هذا السؤال إلى خطوات كثيرة. جرّب سؤالًا أكثر تحديدًا.",
+  },
+  "assistant.notice.NO_DATA": {
+    en: "No stored readings were found for this period.",
+    ar: "لم تُعثر على قراءات مخزنة لهذه الفترة.",
+  },
+  "assistant.view.latest": { en: "Latest values", ar: "أحدث القيم" },
+  "assistant.view.summary": { en: "Summary", ar: "ملخص" },
+  "assistant.view.silent": { en: "Silent devices", ar: "الأجهزة الصامتة" },
+  "assistant.view.devices": { en: "Devices", ar: "الأجهزة" },
+  "assistant.view.more": {
+    en: { one: "and {count} more row", other: "and {count} more rows" },
+    ar: {
+      one: "وصف آخر",
+      two: "وصفان آخران",
+      few: "و{count} صفوف أخرى",
+      many: "و{count} صفًا آخر",
+      other: "و{count} صف آخر",
+    },
+  },
+  "assistant.col.name": { en: "Measurement", ar: "القياس" },
+  "assistant.col.value": { en: "Value", ar: "القيمة" },
+  "assistant.col.unit": { en: "Unit", ar: "الوحدة" },
+  "assistant.col.time": { en: "Time", ar: "الوقت" },
+  "assistant.col.device": { en: "Device", ar: "الجهاز" },
+  "assistant.col.count": { en: "Readings", ar: "القراءات" },
+  "assistant.col.min": { en: "Min", ar: "الأدنى" },
+  "assistant.col.max": { en: "Max", ar: "الأعلى" },
+  "assistant.col.avg": { en: "Average", ar: "المتوسط" },
+  "assistant.col.latest": { en: "Latest", ar: "الأحدث" },
+  "assistant.col.status": { en: "Status", ar: "الحالة" },
+  "approval.title": { en: "Confirm command", ar: "تأكيد الأمر" },
+  "approval.fromAgent": {
+    en: "Requested by an AI agent",
+    ar: "طلبه وكيل ذكاء اصطناعي",
+  },
+  "approval.sender": { en: "Sender device", ar: "الجهاز المُرسِل" },
+  "approval.notice": {
+    en: "Nothing is sent until you approve.",
+    ar: "لن يُرسل شيء حتى توافق.",
+  },
+  "approval.approve": { en: "Approve", ar: "موافقة" },
+  "approval.approving": { en: "Sending…", ar: "جارٍ الإرسال…" },
+  "approval.sent": {
+    en: "Approved and sent.",
+    ar: "تمت الموافقة والإرسال.",
+  },
+  "approval.declined": {
+    en: "Declined. Nothing was sent.",
+    ar: "تم الرفض. لم يُرسل شيء.",
+  },
+  "approval.expired": {
+    en: "This confirmation expired. Ask again to get a new one.",
+    ar: "انتهت صلاحية هذا التأكيد. اطلب الأمر مرة أخرى.",
+  },
+  "approval.failed": {
+    en: "The command was not sent.",
+    ar: "لم يُرسل الأمر.",
+  },
+  "page.aiApprovals.title": {
+    en: "AI approvals",
+    ar: "موافقات الذكاء الاصطناعي",
+  },
+  "page.aiApprovals.description": {
+    en: "Commands the AI assistant or your AI agents proposed in this workspace, waiting for your decision.",
+    ar: "أوامر اقترحها المساعد الذكي أو وكلاؤك في مساحة العمل هذه، بانتظار قرارك.",
+  },
+  "aiApprovals.empty": {
+    en: "No commands are waiting for approval",
+    ar: "لا توجد أوامر بانتظار الموافقة",
+  },
+  "aiApprovals.emptyHint": {
+    en: "When the AI assistant or an AI agent proposes a command, it waits here for 5 minutes until you approve or decline it.",
+    ar: "عندما يقترح المساعد الذكي أو أحد الوكلاء أمرًا، ينتظر هنا 5 دقائق حتى توافق عليه أو ترفضه.",
+  },
+  "aiApprovals.loadFailed": {
+    en: "Couldn't load approvals",
+    ar: "تعذّر تحميل الموافقات",
+  },
+  "workspaces.aiAssistant": {
+    en: "AI assistant enabled",
+    ar: "تفعيل المساعد الذكي",
+  },
+  "workspaces.aiAssistantHint": {
+    en: "Members can ask the AI assistant about this workspace, and AI agents (MCP) can use it. Turn off to hide the assistant and refuse both.",
+    ar: "يمكن للأعضاء سؤال المساعد الذكي عن مساحة العمل هذه، ويمكن لوكلاء الذكاء الاصطناعي (MCP) استخدامها. أوقفه لإخفاء المساعد ورفض الاثنين.",
+  },
+  "server.aiAssistantDisabled": {
+    en: "The AI assistant is turned off for this workspace.",
+    ar: "المساعد الذكي متوقف في مساحة العمل هذه.",
+  },
+  "server.aiAssistantNotConfigured": {
+    en: "The AI assistant is not set up on this server.",
+    ar: "المساعد الذكي غير مُعدّ على هذا الخادم.",
+  },
+  "server.aiBadQuestion": {
+    en: "Write a question of at most 2000 characters.",
+    ar: "اكتب سؤالًا لا يتجاوز 2000 حرف.",
+  },
+  "server.aiCommandNotApproved": {
+    en: "Approve this command first; nothing was sent.",
+    ar: "وافق على هذا الأمر أولًا؛ لم يُرسل شيء.",
+  },
+  "server.aiUnexpected": {
+    en: "The assistant failed unexpectedly.",
+    ar: "تعطّل المساعد بشكل غير متوقع.",
   },
 } satisfies Messages;
 

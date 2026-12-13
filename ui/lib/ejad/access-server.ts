@@ -8,9 +8,7 @@ import { getServerSession, getServerToken } from "@/lib/auth/session";
 import {
   ABILITY_DENIED,
   type Ability,
-  type AccessCheckResult,
-  accessCheckMutation,
-  accessFromCheck,
+  loadAccessWith,
   PLATFORM_ADMIN_DENIED,
   type WorkspaceAccess,
 } from "@/lib/ejad/access";
@@ -57,13 +55,7 @@ export async function loadAccess(
   entityId: string,
   workspaceId: string | null,
 ): Promise<WorkspaceAccess> {
-  const result = await graphqlServer<AccessCheckResult>({
-    query: accessCheckMutation(Boolean(workspaceId)),
-    variables: workspaceId
-      ? { subjectId: entityId, workspaceId }
-      : { subjectId: entityId },
-  });
-  return accessFromCheck(entityId, workspaceId, result);
+  return loadAccessWith(graphqlServer, entityId, workspaceId);
 }
 
 export type Guarded =
@@ -97,8 +89,13 @@ export type PlatformGuarded =
   | { error: NextResponse }
   | { access: WorkspaceAccess; entityId: string };
 
-/** Login and platform-wide `manage` (platform admin). */
-export async function requirePlatformAdmin(): Promise<PlatformGuarded> {
+/**
+ * Login and platform-wide `manage` (platform admin). `denied` is the 403
+ * message; it defaults to the Users pages' wording.
+ */
+export async function requirePlatformAdmin(
+  denied: string = PLATFORM_ADMIN_DENIED,
+): Promise<PlatformGuarded> {
   const session = await getServerSession();
   if (!session || !(await getServerToken()))
     return { error: fail("missing authentication", 401) };
@@ -108,7 +105,6 @@ export async function requirePlatformAdmin(): Promise<PlatformGuarded> {
   } catch (error) {
     return { error: atomErrorResponse(error) };
   }
-  if (!access.platformAdmin)
-    return { error: fail(PLATFORM_ADMIN_DENIED, 403, "FORBIDDEN") };
+  if (!access.platformAdmin) return { error: fail(denied, 403, "FORBIDDEN") };
   return { access, entityId: session.entityId };
 }

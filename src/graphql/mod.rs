@@ -1,4 +1,5 @@
 pub mod admin;
+pub mod ai_audit;
 pub mod api_endpoints;
 pub mod auth;
 pub mod authz;

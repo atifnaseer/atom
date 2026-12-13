@@ -1,5 +1,6 @@
 import {
   Activity,
+  Bot,
   Boxes,
   Braces,
   Building2,
@@ -85,6 +86,18 @@ export const NAV_SECTIONS: NavSection[] = [
         key: "nav.workspaces",
         href: "/workspaces",
         icon: Layers,
+      },
+      {
+        title: "AI agents",
+        key: "nav.aiAgents",
+        href: "/ai/tokens",
+        icon: Bot,
+      },
+      {
+        title: "AI approvals",
+        key: "nav.aiApprovals",
+        href: "/ai/approvals",
+        icon: ShieldCheck,
       },
       {
         title: "Users",
@@ -196,8 +209,13 @@ export const NAV_SECTIONS: NavSection[] = [
   },
 ];
 
+/** Ejad pages that have no sidebar link of their own (e.g. /ai/requests/…). */
+const EJAD_PATH_PREFIXES = ["/ai"];
+
 /** Pages of the Ejad product (translated); everything else is Atom admin. */
 export function isEjadPath(pathname: string) {
+  if (EJAD_PATH_PREFIXES.some((prefix) => isActivePath(pathname, prefix)))
+    return true;
   return NAV_SECTIONS.flatMap((section) => section.items).some(
     (entry) =>
       !isNavGroup(entry) &&

@@ -8,6 +8,7 @@ import { TenantProvider } from "@/components/app-shell/tenant-provider";
 import { TenantSwitcher } from "@/components/app-shell/tenant-switcher";
 import { UserNav } from "@/components/app-shell/user-nav";
 import { BrandLogo } from "@/components/brand-logo";
+import { AssistantButton } from "@/components/ejad/ai/assistant/assistant-panel";
 import { EnglishOnly, useI18n } from "@/components/ejad/i18n-provider";
 import { SidebarNav } from "@/components/ejad/sidebar-nav";
 import {
@@ -61,6 +62,9 @@ export function AppShell({
         <SidebarInset>
           <header className="flex h-12 shrink-0 items-center gap-2 px-3">
             <SidebarTrigger />
+            <div className="ms-auto">
+              <AssistantButton />
+            </div>
           </header>
           <main>
             <div className="mx-auto flex w-full flex-col gap-6 p-4 sm:p-6 lg:p-8">

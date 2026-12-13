@@ -3,6 +3,7 @@
 // the workspace route is the tenant alias and attributes carry
 // { source: "magistrala", metadata: {...} }.
 
+import { AI_ASSISTANT_ATTRIBUTE } from "@/lib/ejad/ai/assistant/types";
 import defaultDeviceTypes from "@/lib/ejad/default-device-types.json";
 import { ensureWorkspaceRoles } from "@/lib/ejad/members";
 
@@ -35,6 +36,33 @@ export const CREATE_WORKSPACE_MUTATION = `
     createTenant(input: $input) { ${WORKSPACE_FIELDS} }
   }
 `;
+
+export type WorkspaceList = { total: number; items: Workspace[] };
+
+/**
+ * The workspace list from a WORKSPACES_QUERY response, checked: anything
+ * else (an error body, a changed shape) throws instead of reaching a
+ * component that calls items.map.
+ */
+export function workspaceListFrom(payload: unknown): WorkspaceList {
+  const tenants = (payload as { tenants?: unknown } | null)?.tenants as
+    | { total?: unknown; items?: unknown }
+    | null
+    | undefined;
+  if (!tenants || !Array.isArray(tenants.items))
+    throw new Error("The workspace list could not be read.");
+  const items = tenants.items.filter(
+    (item): item is Workspace =>
+      item !== null &&
+      typeof item === "object" &&
+      typeof (item as Workspace).id === "string" &&
+      typeof (item as Workspace).name === "string",
+  );
+  return {
+    total: typeof tenants.total === "number" ? tenants.total : items.length,
+    items,
+  };
+}
 
 export const UPDATE_WORKSPACE_MUTATION = `
   mutation EjadUpdateWorkspace($id: ID!, $input: UpdateTenantInput!) {
@@ -92,17 +120,25 @@ export function createWorkspaceInput(values: { name: string; route: string }) {
  */
 export function updateWorkspaceInput(
   workspace: Pick<Workspace, "attributes">,
-  values: { name: string; tags: string[]; metadata: Record<string, unknown> },
+  values: {
+    name: string;
+    tags: string[];
+    metadata: Record<string, unknown>;
+    /** The "AI assistant enabled" switch; left as it is when omitted. */
+    aiAssistantEnabled?: boolean;
+  },
 ) {
-  return {
-    name: values.name.trim(),
-    tags: values.tags,
-    attributes: {
-      ...(workspace.attributes ?? {}),
-      source: workspace.attributes?.source ?? MAGISTRALA_SOURCE,
-      metadata: values.metadata,
-    },
+  const attributes: Record<string, unknown> = {
+    ...(workspace.attributes ?? {}),
+    source: workspace.attributes?.source ?? MAGISTRALA_SOURCE,
+    metadata: values.metadata,
   };
+  // On by default: only "off" is stored.
+  if (values.aiAssistantEnabled === true)
+    delete attributes[AI_ASSISTANT_ATTRIBUTE];
+  else if (values.aiAssistantEnabled === false)
+    attributes[AI_ASSISTANT_ATTRIBUTE] = false;
+  return { name: values.name.trim(), tags: values.tags, attributes };
 }
 
 export function workspaceMetadata(

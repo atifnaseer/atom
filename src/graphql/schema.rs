@@ -316,6 +316,7 @@ mod tests {
             "authzExplain",
             "authzBulkCheck",
             "rotateSigningKeys",
+            "recordAiToolCall",
         ] {
             assert!(
                 mutation_fields.contains(name),
