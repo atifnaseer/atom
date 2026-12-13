@@ -1,12 +1,13 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Tag } from "emblor";
 import * as React from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { ASSISTANT_STATUS_KEY } from "@/components/ejad/ai/assistant/assistant-panel";
 import { toastError } from "@/components/ejad/error-alert";
 import { useI18n } from "@/components/ejad/i18n-provider";
 import { RequiredFormLabel } from "@/components/forms/required-form-label";
@@ -32,6 +33,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { JsonEditor } from "@/components/ui/json-editor";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { assistantEnabled } from "@/lib/ejad/ai/assistant/types";
 import {
   parseMetadata,
   UPDATE_WORKSPACE_MUTATION,
@@ -56,6 +59,7 @@ const schema = z.object({
       ctx.addIssue({ code: "custom", message: (error as Error).message });
     }
   }),
+  aiAssistant: z.boolean(),
 });
 
 type Values = z.infer<typeof schema>;
@@ -107,6 +111,7 @@ function EditForm({
       name: workspace.name,
       tags: workspace.tags ?? [],
       metadata: JSON.stringify(workspaceMetadata(workspace), null, 2),
+      aiAssistant: assistantEnabled(workspace.attributes),
     },
   });
   const [tagItems, setTagItems] = React.useState<Tag[]>(() =>
@@ -121,6 +126,7 @@ function EditForm({
     );
   }, [form, tagItems]);
 
+  const queryClient = useQueryClient();
   const update = useMutation({
     mutationFn: async (values: Values) => {
       const data = await graphqlClient<{ updateTenant: Workspace }>({
@@ -131,6 +137,7 @@ function EditForm({
             name: values.name,
             tags: values.tags,
             metadata: parseMetadata(values.metadata),
+            aiAssistantEnabled: values.aiAssistant,
           }),
         },
       });
@@ -138,6 +145,7 @@ function EditForm({
     },
     onSuccess: (updated) => {
       toast.success(t("workspaces.updated", { name: updated.name }));
+      void queryClient.invalidateQueries({ queryKey: [ASSISTANT_STATUS_KEY] });
       onSaved(updated);
     },
     onError: (error) => toastError(error),
@@ -204,6 +212,26 @@ function EditForm({
               </FormControl>
               <FormDescription>{t("workspaces.metadataHint")}</FormDescription>
               <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
+          name="aiAssistant"
+          render={({ field }) => (
+            <FormItem className="flex items-start justify-between gap-4 rounded-lg border p-3">
+              <div className="grid gap-1">
+                <FormLabel>{t("workspaces.aiAssistant")}</FormLabel>
+                <FormDescription>
+                  {t("workspaces.aiAssistantHint")}
+                </FormDescription>
+              </div>
+              <FormControl>
+                <Switch
+                  checked={field.value}
+                  onCheckedChange={field.onChange}
+                />
+              </FormControl>
             </FormItem>
           )}
         />

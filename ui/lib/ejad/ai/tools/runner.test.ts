@@ -68,6 +68,8 @@ const INPUTS: Record<string, unknown> = {
   list_channels: {},
   list_groups: {},
   get_latest_values: { channel: CH1 },
+  list_measurements: {},
+  list_connections: {},
   query_messages: { channel: CH1 },
   list_silent_devices: { minutes: 30 },
   get_dashboard_list: {},
@@ -87,6 +89,8 @@ describe("tool specs", () => {
         "get_dashboard_list",
         "get_device",
         "get_latest_values",
+        "list_measurements",
+        "list_connections",
         "list_channels",
         "list_devices",
         "list_groups",
@@ -104,11 +108,8 @@ describe("tool specs", () => {
     }
     const send = specs.find((s) => s.name === "send_command");
     // confirm is optional: leaving it out asks the user, it is not an error.
-    expect(send?.inputSchema.required).toEqual([
-      "channel",
-      "device",
-      "payload",
-    ]);
+    // device is optional: the tool then uses the channel's only publisher.
+    expect(send?.inputSchema.required).toEqual(["channel", "payload"]);
     expect(send?.inputSchema.properties).toHaveProperty("confirm");
   });
 
@@ -771,12 +772,16 @@ describe("send_command", () => {
     ]);
   });
 
-  it("refuses a device that is not connected for publishing", async () => {
+  it("refuses a device that is not connected for publishing, before any card", async () => {
     const world = createWorld({ role: "operator", tokenScope: "write" });
-    const input = { ...SEND, channel: CH1 };
-    await approveFirst(world, input);
-    const result = await runTool("send_command", input, world.ctx, world.deps);
-    expect(errorCode(result)).toBe("SEND_REFUSED");
+    const result = await runTool(
+      "send_command",
+      { ...SEND, channel: CH1 },
+      world.ctx,
+      world.deps,
+    );
+    expect(errorCode(result)).toBe("NOT_A_PUBLISHER");
+    expect(result.ok || result.confirmation).toBeFalsy();
     expect(world.fetch).not.toHaveBeenCalled();
   });
 

@@ -34,6 +34,17 @@ export type ToolContext = {
    * uses the user's approved "mcp" confirmation instead of a chat one.
    */
   confirmationOrigin?: "mcp";
+  /**
+   * The in-app assistant: message tools also return `presentation` (a
+   * per-measurement summary and chart series) for the browser. The chat
+   * removes the series before the model sees the result.
+   */
+  presentation?: boolean;
+  /**
+   * Keep every call to `workspaceId` (the in-app chat works on the selected
+   * workspace only). AI agent calls are always locked.
+   */
+  lockWorkspace?: boolean;
   signal?: AbortSignal;
 };
 
@@ -119,6 +130,11 @@ export type PreparedAction = {
   fingerprint: string;
   /** Whatever the handler needs from the preparation. */
   state: unknown;
+  /**
+   * The input to replay when the user approves (resolved ids), in place of
+   * the call's own input.
+   */
+  input?: Record<string, unknown>;
 };
 
 /** A pending confirmation as the model and the app see it. */

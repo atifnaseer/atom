@@ -31,7 +31,32 @@ export type AuditRecord = {
   errorCode: string | null;
   /** MCP calls: the AI agent token's name and scope (never the token). */
   agent?: { name: string; scope: "read" | "commands" };
+  /**
+   * In-app assistant questions (tool "assistant_question"): how many tool
+   * calls and model tokens the question used. Never its text or answer.
+   */
+  question?: { toolCalls: number; tokens: number };
 };
+
+/** The tool name of the assistant's per-question row. */
+export const ASSISTANT_QUESTION_TOOL = "assistant_question";
+const MAX_TOOL_CALL_COUNT = 100;
+const MAX_TOKEN_COUNT = 10_000_000;
+
+function count(value: number, max: number) {
+  return Number.isFinite(value)
+    ? Math.min(max, Math.max(0, Math.round(value)))
+    : 0;
+}
+
+function questionFields(record: AuditRecord) {
+  if (!record.question || record.tool !== ASSISTANT_QUESTION_TOOL) return {};
+  return {
+    source: "chat",
+    toolCallCount: count(record.question.toolCalls, MAX_TOOL_CALL_COUNT),
+    tokenCount: count(record.question.tokens, MAX_TOKEN_COUNT),
+  };
+}
 
 /** Where the record ended up: Atom, the server log, or nowhere. */
 export type AuditOutcome = "atom" | "log" | "none";
@@ -103,6 +128,7 @@ export function createAuditSink(
               ok: record.ok,
               ...(errorCode ? { errorCode } : {}),
               ...agentFields(record),
+              ...questionFields(record),
             },
           },
         });
@@ -123,6 +149,16 @@ export function createAuditSink(
           targets: targetIds,
           ok: record.ok,
           error_code: errorCode,
+          ...(record.question && tool === ASSISTANT_QUESTION_TOOL
+            ? {
+                event_kind: "ai.assistant_question",
+                tool_calls: count(
+                  record.question.toolCalls,
+                  MAX_TOOL_CALL_COUNT,
+                ),
+                tokens: count(record.question.tokens, MAX_TOKEN_COUNT),
+              }
+            : {}),
           ...(record.agent
             ? {
                 source: "mcp",

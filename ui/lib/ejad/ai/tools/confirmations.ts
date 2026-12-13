@@ -24,12 +24,13 @@ export type ConfirmationKey = {
 export type PendingConfirmation = ConfirmationKey & {
   id: string;
   /**
-   * "chat": the in-app assistant sends after approval (its next call).
+   * "chat": the in-app assistant; after the user approves, the app sends
+   * `request` with the user's session (/api/ejad/ai/confirmations/[id]/send).
    * "mcp": an external agent asked; the app sends `request` with the user's
    * session when the user approves (see /api/ejad/ai/agent-requests).
    */
   origin: "chat" | "mcp";
-  /** MCP only: the resolved tool input the app sends on approval. */
+  /** The tool input the app sends on approval (never `confirm`). */
   request?: Record<string, unknown>;
   summary: Record<string, unknown>;
   targetIds: string[];
@@ -52,6 +53,8 @@ export type ConfirmationStore = {
     workspaceId: string,
     now: number,
   ): PendingConfirmation | null;
+  /** The user's own unexpired entries in this workspace, oldest first. */
+  list(userId: string, workspaceId: string, now: number): PendingConfirmation[];
   /** The user's own unexpired entry, in whatever workspace it is. */
   getOwn(id: string, userId: string, now: number): PendingConfirmation | null;
   /** Marks the entry approved. Only its own user, in its own workspace. */
@@ -141,6 +144,12 @@ export function createConfirmationStore(
       return entry;
     },
     get: own,
+    list(userId, workspaceId, now) {
+      prune(now);
+      return [...entries.values()]
+        .filter((e) => e.userId === userId && e.workspaceId === workspaceId)
+        .sort((a, b) => a.createdAt - b.createdAt);
+    },
     getOwn(id, userId, now) {
       prune(now);
       const entry = entries.get(id);
@@ -169,11 +178,15 @@ export function createConfirmationStore(
   };
 }
 
-/** One store per server process (survives dev hot reloads). */
+/**
+ * One store per server process (survives dev hot reloads). The key names
+ * the store's shape: a new method means a new key, so a hot-reloaded server
+ * never keeps an older instance without it.
+ */
 export function sharedConfirmationStore(): ConfirmationStore {
-  const g = globalThis as { __ejadAiConfirmations?: ConfirmationStore };
-  g.__ejadAiConfirmations ??= createConfirmationStore();
-  return g.__ejadAiConfirmations;
+  const g = globalThis as { __ejadAiConfirmationsV2?: ConfirmationStore };
+  g.__ejadAiConfirmationsV2 ??= createConfirmationStore();
+  return g.__ejadAiConfirmationsV2;
 }
 
 export function confirmationView(entry: PendingConfirmation): ConfirmationView {

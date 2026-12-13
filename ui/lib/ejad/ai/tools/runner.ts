@@ -19,6 +19,7 @@ import {
 } from "@/lib/ejad/access";
 import { sendCommand } from "@/lib/ejad/ai/tools/command-tool";
 import { confirmationView } from "@/lib/ejad/ai/tools/confirmations";
+import { listConnections } from "@/lib/ejad/ai/tools/connection-tools";
 import {
   getDashboardList,
   getDevice,
@@ -29,6 +30,7 @@ import {
 } from "@/lib/ejad/ai/tools/inventory-tools";
 import {
   getLatestValues,
+  listMeasurements,
   listSilentDevices,
   queryMessages,
 } from "@/lib/ejad/ai/tools/message-tools";
@@ -55,6 +57,8 @@ export const AI_TOOLS: ToolDefinition<any>[] = [
   getDevice,
   listChannels,
   listGroups,
+  listConnections,
+  listMeasurements,
   getLatestValues,
   queryMessages,
   listSilentDevices,
@@ -221,7 +225,7 @@ export async function runTool(
         summary: sanitize(prepared.summary, known) as Record<string, unknown>,
         targetIds: [...targets],
         origin: "mcp",
-        request: { ...request, workspace_id: workspaceId },
+        request: { ...(prepared.input ?? request), workspace_id: workspaceId },
       },
       deps.now(),
     );
@@ -256,6 +260,11 @@ export async function runTool(
       return fail(
         "WORKSPACE_NOT_ALLOWED",
         "This AI agent token is limited to one workspace; omit workspace_id or use that workspace's id.",
+      );
+    if (ctx.lockWorkspace && input.workspace_id !== ctx.workspaceId)
+      return fail(
+        "WORKSPACE_NOT_ALLOWED",
+        "The assistant works in the selected workspace only; omit workspace_id.",
       );
     workspaceId = input.workspace_id;
   }
@@ -310,12 +319,15 @@ export async function runTool(
     };
     const now = deps.now();
     const origin = ctx.confirmationOrigin ?? "chat";
+    const { confirm: _confirm, ...request } = input;
     const pending = deps.confirmations.request(
       key,
       {
         summary: sanitize(prepared.summary, known) as Record<string, unknown>,
         targetIds: [...targets],
         origin,
+        // What the app sends once the user approves (chat: the /send route).
+        request: { ...(prepared.input ?? request), workspace_id: workspaceId },
       },
       now,
     );
@@ -349,7 +361,8 @@ export async function runTool(
   let data: unknown;
   try {
     data = sanitize(await tool.handler(input, call, prepared), known);
-    if (ctx.agent) data = onlyAgentWorkspace(tool.name, data, ctx.workspaceId);
+    if (ctx.agent || ctx.lockWorkspace)
+      data = onlyAgentWorkspace(tool.name, data, ctx.workspaceId);
   } catch (error) {
     const { code, message } = describeError(error);
     return fail(code, message);

@@ -400,3 +400,75 @@ export function timeRange(
 export function nanos(ms: number): string {
   return (BigInt(Math.trunc(ms)) * BigInt(1_000_000)).toString();
 }
+
+// --- Presentation (in-app chat only) ------------------------------------------
+
+/** Most measurements and points per measurement in one chart. */
+export const CHART_MAX_SERIES = 6;
+export const CHART_MAX_POINTS = 60;
+
+export type ChartSeries = {
+  name: string;
+  unit: string | null;
+  /** [time in ms, value], oldest first; bucket averages when downsampled. */
+  points: [number, number][];
+};
+
+/**
+ * Numeric values per measurement, averaged into at most `maxPoints` equal
+ * time buckets between `fromMs` and `toMs`. For the browser's chart only:
+ * the model gets the summary, never these points.
+ */
+export function chartSeries(
+  messages: ReaderMessage[],
+  fromMs: number,
+  toMs: number,
+  maxSeries = CHART_MAX_SERIES,
+  maxPoints = CHART_MAX_POINTS,
+): ChartSeries[] {
+  const byName = new Map<
+    string,
+    { unit: string | null; raw: [number, number][] }
+  >();
+  for (const message of messages) {
+    const value = message.value ?? message.sum;
+    const time = messageDate(message.time)?.getTime();
+    if (typeof value !== "number" || !Number.isFinite(value) || !time) continue;
+    const name = message.name ?? "";
+    let entry = byName.get(name);
+    if (!entry) {
+      if (byName.size >= maxSeries) continue;
+      entry = { unit: message.unit ?? null, raw: [] };
+      byName.set(name, entry);
+    }
+    entry.raw.push([time, value]);
+  }
+  const span = Math.max(1, toMs - fromMs);
+  const width = span / maxPoints;
+  return [...byName.entries()].map(([name, { unit, raw }]) => {
+    raw.sort((a, b) => a[0] - b[0]);
+    if (raw.length <= maxPoints) return { name, unit, points: raw };
+    const buckets = new Map<number, { t: number; sum: number; n: number }>();
+    for (const [t, v] of raw) {
+      const index = Math.min(
+        maxPoints - 1,
+        Math.max(0, Math.floor((t - fromMs) / width)),
+      );
+      const bucket = buckets.get(index) ?? { t: 0, sum: 0, n: 0 };
+      bucket.t += t;
+      bucket.sum += v;
+      bucket.n += 1;
+      buckets.set(index, bucket);
+    }
+    const points = [...buckets.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(
+        ([, b]) =>
+          [Math.round(b.t / b.n), Math.round((b.sum / b.n) * 1e4) / 1e4] as [
+            number,
+            number,
+          ],
+      );
+    return { name, unit, points };
+  });
+}

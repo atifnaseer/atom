@@ -11,6 +11,8 @@ import {
   ConverseCommand,
   type ConverseCommandInput,
   type ConverseCommandOutput,
+  ConverseStreamCommand,
+  type ConverseStreamOutput,
   type Message,
   type Tool,
 } from "@aws-sdk/client-bedrock-runtime";
@@ -40,6 +42,12 @@ export type ConverseSend = (
   options: { abortSignal?: AbortSignal },
 ) => Promise<ConverseCommandOutput>;
 
+/** The streaming call; tests replace it with an async iterable of events. */
+export type ConverseStreamSend = (
+  input: ConverseCommandInput,
+  options: { abortSignal?: AbortSignal },
+) => Promise<AsyncIterable<ConverseStreamOutput>>;
+
 export const DEFAULT_MAX_TOKENS = 1024;
 
 export function createBedrockSend(config: BedrockConfig): ConverseSend {
@@ -52,6 +60,102 @@ export function createBedrockSend(config: BedrockConfig): ConverseSend {
     client.send(new ConverseCommand(input), {
       abortSignal: options.abortSignal,
     });
+}
+
+export function createBedrockStreamSend(
+  config: BedrockConfig,
+): ConverseStreamSend {
+  const client = new BedrockRuntimeClient({
+    region: config.region,
+    ...(config.endpoint ? { endpoint: config.endpoint } : {}),
+    ...(config.credentials ? { credentials: config.credentials } : {}),
+  });
+  return async (input, options) => {
+    const output = await client.send(new ConverseStreamCommand(input), {
+      abortSignal: options.abortSignal,
+    });
+    if (!output.stream)
+      throw new ProviderError(
+        "PROVIDER_ERROR",
+        "The AI provider returned no stream.",
+      );
+    return output.stream;
+  };
+}
+
+/** Error events inside a stream, by the code toProviderError gives them. */
+const STREAM_ERRORS = {
+  internalServerException: "INTERNAL_SERVER",
+  modelStreamErrorException: "MODEL_STREAM_ERROR",
+  validationException: "VALIDATION",
+  throttlingException: "THROTTLING",
+  serviceUnavailableException: "SERVICE_UNAVAILABLE",
+} as const;
+
+/** Collects a ConverseStream into one ChatResponse, passing text on. */
+export async function collectStream(
+  stream: AsyncIterable<ConverseStreamOutput>,
+  onText: (delta: string) => void,
+): Promise<Omit<ChatResponse, "latencyMs">> {
+  const blocks = new Map<
+    number,
+    | { type: "text"; text: string }
+    | { type: "tool_use"; id: string; name: string; json: string }
+  >();
+  let stopReason: StopReason = "other";
+  let usage = { inputTokens: 0, outputTokens: 0 };
+  for await (const event of stream) {
+    for (const [key, code] of Object.entries(STREAM_ERRORS))
+      if ((event as unknown as Record<string, unknown>)[key])
+        throw new ProviderError(
+          code,
+          ERROR_MESSAGES[code] ?? "The AI provider returned an error.",
+        );
+    if (event.contentBlockStart) {
+      const index = event.contentBlockStart.contentBlockIndex ?? 0;
+      const tool = event.contentBlockStart.start?.toolUse;
+      if (tool?.toolUseId && tool.name)
+        blocks.set(index, {
+          type: "tool_use",
+          id: tool.toolUseId,
+          name: tool.name,
+          json: "",
+        });
+    } else if (event.contentBlockDelta) {
+      const index = event.contentBlockDelta.contentBlockIndex ?? 0;
+      const delta = event.contentBlockDelta.delta;
+      if (typeof delta?.text === "string") {
+        const block = blocks.get(index);
+        if (block?.type === "text") block.text += delta.text;
+        else if (!block) blocks.set(index, { type: "text", text: delta.text });
+        onText(delta.text);
+      } else if (typeof delta?.toolUse?.input === "string") {
+        const block = blocks.get(index);
+        if (block?.type === "tool_use") block.json += delta.toolUse.input;
+      }
+    } else if (event.messageStop) {
+      stopReason = STOP_REASONS[event.messageStop.stopReason ?? ""] ?? "other";
+    } else if (event.metadata?.usage) {
+      usage = {
+        inputTokens: event.metadata.usage.inputTokens ?? 0,
+        outputTokens: event.metadata.usage.outputTokens ?? 0,
+      };
+    }
+  }
+  const content: ChatContent[] = [...blocks.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([, block]) => {
+      if (block.type === "text") return { type: "text", text: block.text };
+      let input: unknown = {};
+      try {
+        input = block.json ? JSON.parse(block.json) : {};
+      } catch {
+        // A cut-off tool input: the tool's own validation refuses it.
+        input = {};
+      }
+      return { type: "tool_use", id: block.id, name: block.name, input };
+    });
+  return { content, stopReason, usage };
 }
 
 /** Bedrock's tool result content must be a JSON object. */
@@ -143,6 +247,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   VALIDATION: "The AI provider rejected the request.",
   RESOURCE_NOT_FOUND: "The configured AI model was not found in this region.",
   MODEL_TIMEOUT: "The AI model did not answer in time.",
+  MODEL_STREAM_ERROR: "The AI model stopped while answering.",
   MODEL_NOT_READY: "The AI model is not ready yet.",
   SERVICE_UNAVAILABLE: "The AI provider is unavailable.",
   INTERNAL_SERVER: "The AI provider had an internal error.",
@@ -182,11 +287,34 @@ export class BedrockProvider implements ChatProvider {
   readonly modelId: string;
   readonly region: string;
   private readonly send: ConverseSend;
+  private readonly streamSend: ConverseStreamSend;
 
-  constructor(config: BedrockConfig, send?: ConverseSend) {
+  constructor(
+    config: BedrockConfig,
+    send?: ConverseSend,
+    streamSend?: ConverseStreamSend,
+  ) {
     this.modelId = config.modelId;
     this.region = config.region;
     this.send = send ?? createBedrockSend(config);
+    this.streamSend = streamSend ?? createBedrockStreamSend(config);
+  }
+
+  async chatStream(
+    request: ChatRequest,
+    onText: (delta: string) => void,
+  ): Promise<ChatResponse> {
+    const started = performance.now();
+    try {
+      const stream = await this.streamSend(
+        toConverseInput(this.modelId, request),
+        { abortSignal: request.signal },
+      );
+      const turn = await collectStream(stream, onText);
+      return { ...turn, latencyMs: Math.round(performance.now() - started) };
+    } catch (error) {
+      throw toProviderError(error);
+    }
   }
 
   async chat(request: ChatRequest): Promise<ChatResponse> {

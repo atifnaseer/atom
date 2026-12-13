@@ -94,6 +94,12 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: Bot,
       },
       {
+        title: "AI approvals",
+        key: "nav.aiApprovals",
+        href: "/ai/approvals",
+        icon: ShieldCheck,
+      },
+      {
         title: "Users",
         key: "nav.users",
         href: "/users",

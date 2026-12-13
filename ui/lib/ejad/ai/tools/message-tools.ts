@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { MAX_RANGE_MS } from "@/lib/ejad/ai/config";
 import {
+  chartSeries,
   deviceRow,
   devicesInGroups,
   includeChildGroupsField,
@@ -14,6 +15,7 @@ import {
   requireWorkspace,
   resolveChannel,
   resolveGroupSubtree,
+  summarizeMessages,
   timeRange,
   workspaceField,
 } from "@/lib/ejad/ai/tools/helpers";
@@ -98,6 +100,91 @@ export const getLatestValues: ToolDefinition<z.infer<typeof latestInput>> = {
   },
 };
 
+// --- list_measurements -------------------------------------------------------
+
+/** Channels one list_measurements call looks at. */
+const MEASUREMENTS_MAX_CHANNELS = 10;
+
+const measurementsInput = z
+  .object({
+    workspace_id: workspaceField,
+    channel: channelField
+      .optional()
+      .describe(
+        "Only this channel (ID, route or exact name). Leave out for every channel that stores messages.",
+      ),
+  })
+  .strict();
+
+export const listMeasurements: ToolDefinition<
+  z.infer<typeof measurementsInput>
+> = {
+  name: "list_measurements",
+  description:
+    "What data exists: for each channel that stores messages, the measurement names (SenML n) recently stored, with unit, latest value and its time. Use the channel name and the exact measurement name from here in query_messages.",
+  input: measurementsInput,
+  ability: "view",
+  async handler(input, call) {
+    const workspaceId = requireWorkspace(call);
+    let channels: Channel[];
+    if (input.channel) channels = [await resolveChannel(call, input.channel)];
+    else {
+      const { resources } = await call.deps.gql<{
+        resources: { items: Channel[] };
+      }>({
+        query: CHANNELS_QUERY,
+        variables: { tenantId: workspaceId, limit: 200, offset: 0 },
+      });
+      channels = resources.items.filter((c) => storeState(c).enabled);
+    }
+    const checked = channels.slice(0, MEASUREMENTS_MAX_CHANNELS);
+    const out = [];
+    for (const channel of checked) {
+      call.targets.add(channel.id);
+      let measurements: {
+        name: string | null;
+        unit: string | null;
+        latestValue: unknown;
+        latestTime: string | null;
+      }[] = [];
+      let readable = true;
+      try {
+        const page = await call.deps.readMessages({
+          workspaceId,
+          channelId: channel.id,
+          params: readerParamsOrThrow(
+            new URLSearchParams({ limit: String(LATEST_SCAN) }),
+          ),
+          signal: call.ctx.signal,
+        });
+        measurements = latestByName(page.messages)
+          .map(messageRow)
+          .slice(0, MAX_NAMES)
+          .map((row) => ({
+            name: row.name,
+            unit: row.unit,
+            latestValue: row.value,
+            latestTime: row.time,
+          }));
+      } catch {
+        readable = false;
+      }
+      out.push({
+        channel: channelLabel(channel),
+        channelId: channel.id,
+        storesMessages: storeState(channel).enabled,
+        ...(readable ? {} : { unreadable: true }),
+        measurements,
+      });
+    }
+    return {
+      now: new Date(call.deps.now()).toISOString(),
+      channels: out,
+      truncated: channels.length > checked.length,
+    };
+  },
+};
+
 // --- query_messages ----------------------------------------------------------
 
 const queryInput = z
@@ -153,7 +240,10 @@ export const queryMessages: ToolDefinition<z.infer<typeof queryInput>> = {
       call.deps.maxRows,
       READER_MAX_LIMIT,
     );
-    params.set("limit", String(limit));
+    // The chat summarises for the model, so it reads a full reader page:
+    // averages over an hour of readings then cover every reading.
+    const presentation = call.ctx.presentation === true;
+    params.set("limit", String(presentation ? READER_MAX_LIMIT : limit));
     const page = await call.deps.readMessages({
       workspaceId,
       channelId: channel.id,
@@ -168,6 +258,16 @@ export const queryMessages: ToolDefinition<z.infer<typeof queryInput>> = {
         ? { aggregation: input.aggregation, interval: input.interval ?? "1h" }
         : {}),
       ...messagesResult(page.messages.slice(0, limit), page.total),
+      ...(presentation
+        ? {
+            presentation: {
+              rowsRead: page.messages.length,
+              complete: page.total <= page.messages.length,
+              summary: summarizeMessages(page.messages),
+              series: chartSeries(page.messages, fromMs, toMs),
+            },
+          }
+        : {}),
     };
   },
 };

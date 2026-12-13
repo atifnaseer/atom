@@ -54,6 +54,14 @@ export interface ChatProvider {
   readonly modelId: string;
   readonly region: string | null;
   chat(request: ChatRequest): Promise<ChatResponse>;
+  /**
+   * The same turn, streamed: `onText` gets each piece of text as it
+   * arrives; the result is the whole turn, as chat() returns it.
+   */
+  chatStream?(
+    request: ChatRequest,
+    onText: (delta: string) => void,
+  ): Promise<ChatResponse>;
 }
 
 /**

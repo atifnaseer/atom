@@ -101,6 +101,12 @@ export function createWorld(
     messages?: ReaderMessage[];
     atomAuditFails?: boolean;
     logFails?: boolean;
+    /** Channel connections; default: DEV1 publishes on CH2, DEV2 subscribes. */
+    connections?: {
+      deviceId: string;
+      channelId: string;
+      actions: ("publish" | "subscribe")[];
+    }[];
   } = {},
 ) {
   const role = options.role ?? "viewer";
@@ -149,6 +155,12 @@ export function createWorld(
       time: (NOW - 30_000) * 1e6,
     },
   ];
+  const connections =
+    options.connections ??
+    [
+      { deviceId: DEV1, channelId: CH2, actions: ["publish"] as const },
+      { deviceId: DEV2, channelId: CH2, actions: ["subscribe"] as const },
+    ].map((c) => ({ ...c, actions: [...c.actions] }));
   const audits: AuditRecord[] = [];
   const atomAudits: Record<string, unknown>[] = [];
   const logLines: string[] = [];
@@ -299,6 +311,29 @@ export function createWorld(
               ],
             },
           };
+        case "EjadChannelPolicies": {
+          const items = connections
+            .filter((c) => c.channelId === v.objectId)
+            .map((c, index) => ({
+              id: `cp${index}`,
+              tenantId: WS,
+              subjectKind: "entity",
+              subjectId: c.deviceId,
+              permissionBlockId: `cb${index}`,
+              permissionBlock: {
+                id: `cb${index}`,
+                tenantId: WS,
+                scopeMode: "object",
+                objectKind: "resource",
+                objectType: "resource:channel",
+                objectId: c.channelId,
+                groupId: null,
+                effect: "allow",
+                actions: c.actions.map((name) => ({ id: name, name })),
+              },
+            }));
+          return { directPolicies: { total: items.length, items } };
+        }
         case "EjadSubjectPolicies": {
           if (role === "viewer") throw new Error("forbidden");
           return {

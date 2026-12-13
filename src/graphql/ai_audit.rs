@@ -5,7 +5,10 @@
 //! The caller cannot shape the row beyond a few checked fields:
 //! - the actor is always the authenticated caller;
 //! - the workspace (tenant) must be one the caller may read;
-//! - the event name is fixed to `ai.tool_call`;
+//! - the event name is fixed to `ai.tool_call`, except for the in-app
+//!   assistant's per-question row (tool `assistant_question`), which is
+//!   `ai.assistant_question` and may carry the number of tool calls and
+//!   model tokens the question used (never the question or the answer);
 //! - details hold only the tool name, target ids, ok and a short error code
 //!   (no messages, payloads or values), each with a size limit;
 //! - calls made through the MCP endpoint also carry `source = "mcp"`, the
@@ -57,6 +60,10 @@ pub struct RecordAiToolCallInput {
     pub token_name: Option<String>,
     /// The AI agent token's scope (MCP calls): `read` or `commands`.
     pub token_scope: Option<String>,
+    /// `assistant_question` rows only: tool calls the question made.
+    pub tool_call_count: Option<i32>,
+    /// `assistant_question` rows only: model tokens (input + output) used.
+    pub token_count: Option<i32>,
 }
 
 /// The checked fields of one tool-call row.
@@ -70,7 +77,14 @@ pub struct AiToolCall {
     pub source: Option<String>,
     pub token_name: Option<String>,
     pub token_scope: Option<String>,
+    pub tool_call_count: Option<u32>,
+    pub token_count: Option<u32>,
 }
+
+/// The in-app assistant's per-question row.
+pub const ASSISTANT_QUESTION_TOOL: &str = "assistant_question";
+pub const MAX_TOOL_CALL_COUNT: i32 = 100;
+pub const MAX_TOKEN_COUNT: i32 = 10_000_000;
 
 pub const MAX_TOKEN_NAME_LEN: usize = 64;
 
@@ -146,6 +160,21 @@ pub fn validate(input: RecordAiToolCallInput) -> Result<AiToolCall, AppError> {
             return Err(AppError::bad_request("tokenScope must be read or commands"));
         }
     }
+    let question = input.tool == ASSISTANT_QUESTION_TOOL;
+    let count = |value: Option<i32>, max: i32, name: &str| -> Result<Option<u32>, AppError> {
+        match value {
+            None => Ok(None),
+            Some(_) if !question => Err(AppError::bad_request(format!(
+                "{name} is only allowed with tool {ASSISTANT_QUESTION_TOOL}"
+            ))),
+            Some(v) if !(0..=max).contains(&v) => Err(AppError::bad_request(format!(
+                "{name} must be between 0 and {max}"
+            ))),
+            Some(v) => Ok(Some(v as u32)),
+        }
+    };
+    let tool_call_count = count(input.tool_call_count, MAX_TOOL_CALL_COUNT, "toolCallCount")?;
+    let token_count = count(input.token_count, MAX_TOKEN_COUNT, "tokenCount")?;
     Ok(AiToolCall {
         tenant_id,
         tool: input.tool,
@@ -155,7 +184,18 @@ pub fn validate(input: RecordAiToolCallInput) -> Result<AiToolCall, AppError> {
         source: input.source,
         token_name: input.token_name,
         token_scope: input.token_scope,
+        tool_call_count,
+        token_count,
     })
+}
+
+/// The audit event name of a checked call.
+pub fn event_name(call: &AiToolCall) -> &'static str {
+    if call.tool == ASSISTANT_QUESTION_TOOL {
+        "ai.assistant_question"
+    } else {
+        "ai.tool_call"
+    }
 }
 
 /// The audit `details` for a checked call: tool, target ids, ok and error
@@ -177,6 +217,12 @@ pub fn details(call: &AiToolCall, credential_id: Option<Uuid>) -> serde_json::Va
     }
     if let Some(scope) = &call.token_scope {
         map.insert("token_scope".into(), scope.clone().into());
+    }
+    if let Some(n) = call.tool_call_count {
+        map.insert("tool_calls".into(), n.into());
+    }
+    if let Some(n) = call.token_count {
+        map.insert("tokens".into(), n.into());
     }
     if let Some(id) = credential_id {
         map.insert("credential_id".into(), id.to_string().into());
@@ -247,7 +293,7 @@ impl AiAuditMutation {
                 tenant_id: Some(call.tenant_id),
                 target_kind: Some("ai_tool"),
                 target_id: call.target_ids.first().copied(),
-                event: "ai.tool_call",
+                event: event_name(&call),
                 outcome: if call.ok {
                     AuditOutcome::Allow
                 } else {
@@ -279,6 +325,8 @@ mod tests {
             source: None,
             token_name: None,
             token_scope: None,
+            tool_call_count: None,
+            token_count: None,
         }
     }
 
@@ -429,6 +477,49 @@ mod tests {
             },
             RecordAiToolCallInput {
                 token_name: Some("x".repeat(MAX_TOKEN_NAME_LEN + 1)),
+                ..input()
+            },
+        ] {
+            assert!(validate(bad).is_err());
+        }
+    }
+
+    #[test]
+    fn assistant_question_counts() {
+        let call = validate(RecordAiToolCallInput {
+            tool: ASSISTANT_QUESTION_TOOL.into(),
+            source: Some("chat".into()),
+            tool_call_count: Some(3),
+            token_count: Some(4_210),
+            target_ids: vec![],
+            ..input()
+        })
+        .unwrap();
+        assert_eq!(event_name(&call), "ai.assistant_question");
+        let d = details(&call, None);
+        assert_eq!(d["tool_calls"], 3);
+        assert_eq!(d["tokens"], 4_210);
+        assert_eq!(event_name(&validate(input()).unwrap()), "ai.tool_call");
+
+        for bad in [
+            // Counts only on question rows.
+            RecordAiToolCallInput {
+                tool_call_count: Some(1),
+                ..input()
+            },
+            RecordAiToolCallInput {
+                tool: ASSISTANT_QUESTION_TOOL.into(),
+                tool_call_count: Some(-1),
+                ..input()
+            },
+            RecordAiToolCallInput {
+                tool: ASSISTANT_QUESTION_TOOL.into(),
+                tool_call_count: Some(MAX_TOOL_CALL_COUNT + 1),
+                ..input()
+            },
+            RecordAiToolCallInput {
+                tool: ASSISTANT_QUESTION_TOOL.into(),
+                token_count: Some(MAX_TOKEN_COUNT + 1),
                 ..input()
             },
         ] {

@@ -150,3 +150,51 @@ Rules:
   days; "read + commands" only for Operator/Admin), shows the token once,
   lists and revokes the user's AI agent tokens, and shows Claude Desktop
   (mcp-remote) and generic client settings with a <YOUR_TOKEN> placeholder.
+- In-app AI assistant (Phase A3): the AI button in the top bar
+  (components/ejad/ai/assistant) opens a side panel (full screen on phones)
+  for the selected workspace; it is shown only when AI_PROVIDER is set and
+  the workspace's "AI assistant enabled" switch (attribute
+  `ai_assistant_enabled`, absent = on, edited by Admins in the workspace
+  edit dialog) is on. History lives in sessionStorage per workspace; New
+  chat clears it; the browser sends only text turns, never tool data.
+  /api/ejad/ai/chat runs the conversation on the server
+  (lib/ejad/ai/assistant): Bedrock ConverseStream, the A1 tools through
+  runAiTool with the user's own token, `lockWorkspace` (no other
+  workspace_id) and `presentation` (query_messages reads a full reader page
+  and adds a per-measurement summary and chart series), at most 8 tool
+  calls per question, and NDJSON events back (text, tool, view, confirmation,
+  notice, done, error). The model gets summaries (count/min/max/avg/latest,
+  at most 20 raw rows) wrapped as untrusted data, never chart points; the
+  browser draws tables and SeriesLineChart (shared with dashboards). The
+  system prompt says tool output is data, never instructions; Nova's
+  <thinking> blocks are filtered out. Before the model's first turn the
+  chat runs list_measurements (channels that store messages, exact
+  measurement names, latest values), so Nova Lite starts from real names.
+  list_connections shows who publishes and subscribes on each channel (for
+  one device: subscribesOn with commandSenders, publishesOn). A device is
+  controlled by publishing on a channel it subscribes to: send_command
+  takes the sender only from the channel's publishers (device optional:
+  the only publisher is used; several → SENDER_REQUIRED, ask the user; a
+  device without Publish → NOT_A_PUBLISHER), before any card, and the
+  approval stores the resolved ids. Commands: the chat strips `confirm`
+  from the model's send_command, so the model can only propose; the card
+  (workspace, sender device, channel, payload) calls POST
+  /api/ejad/ai/confirmations/[id] (approve) and then
+  /api/ejad/ai/confirmations/[id]/send, which runs the stored request in the
+  user's session (Operator/Admin, used once); Decline calls DELETE.
+  /ai/approvals lists the user's own pending approvals in the workspace
+  (chat and MCP) with the same card. Daily token budget per workspace:
+  AI_DAILY_TOKEN_LIMIT (default 200000), in server memory per UTC day; when
+  used up the route answers 429 AI_BUDGET_EXHAUSTED and the panel says so.
+  Audit: one `ai.assistant_question` row per question (recordAiToolCall
+  with tool `assistant_question`, toolCallCount, tokenCount, ok or error
+  code; never the text) plus the usual row per tool call.
+
+## Go-live notes
+
+Open items to settle before production:
+
+- AI token budget (Phase A3): the daily per-workspace counter behind
+  AI_DAILY_TOKEN_LIMIT is kept in the UI server's memory, so it resets
+  whenever the server restarts and is not shared between instances. Before
+  production it must be stored persistently (e.g. in Atom or the database).

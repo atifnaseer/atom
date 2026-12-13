@@ -264,3 +264,85 @@ describe("BedrockProvider.chat", () => {
     expect(error.code).toBe(code);
   });
 });
+
+describe("BedrockProvider.chatStream", () => {
+  async function* events(list: unknown[]) {
+    for (const e of list) yield e as never;
+  }
+  const CONFIG = { region: "us-west-2", modelId: "us.amazon.nova-lite-v1:0" };
+
+  it("streams text and collects tool calls and usage", async () => {
+    const streamSend = vi.fn(async () =>
+      events([
+        { messageStart: { role: "assistant" } },
+        {
+          contentBlockDelta: {
+            contentBlockIndex: 0,
+            delta: { text: "Let me " },
+          },
+        },
+        {
+          contentBlockDelta: {
+            contentBlockIndex: 0,
+            delta: { text: "check." },
+          },
+        },
+        {
+          contentBlockStart: {
+            contentBlockIndex: 1,
+            start: { toolUse: { toolUseId: "t1", name: "list_devices" } },
+          },
+        },
+        {
+          contentBlockDelta: {
+            contentBlockIndex: 1,
+            delta: { toolUse: { input: '{"sta' } },
+          },
+        },
+        {
+          contentBlockDelta: {
+            contentBlockIndex: 1,
+            delta: { toolUse: { input: 'tus":"active"}' } },
+          },
+        },
+        { contentBlockStop: { contentBlockIndex: 1 } },
+        { messageStop: { stopReason: "tool_use" } },
+        { metadata: { usage: { inputTokens: 50, outputTokens: 7 } } },
+      ]),
+    );
+    const provider = new BedrockProvider(CONFIG, vi.fn(), streamSend);
+    const pieces: string[] = [];
+    const response = await provider.chatStream(
+      { messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }] },
+      (piece) => pieces.push(piece),
+    );
+    expect(pieces).toEqual(["Let me ", "check."]);
+    expect(response.content).toEqual([
+      { type: "text", text: "Let me check." },
+      {
+        type: "tool_use",
+        id: "t1",
+        name: "list_devices",
+        input: { status: "active" },
+      },
+    ]);
+    expect(response.stopReason).toBe("tool_use");
+    expect(response.usage).toEqual({ inputTokens: 50, outputTokens: 7 });
+  });
+
+  it("turns stream errors into provider errors without upstream text", async () => {
+    const provider = new BedrockProvider(
+      CONFIG,
+      vi.fn(),
+      vi.fn(async () =>
+        events([{ throttlingException: { message: "prompt text here" } }]),
+      ),
+    );
+    const error = await provider
+      .chatStream({ messages: [] }, () => {})
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ProviderError);
+    expect((error as ProviderError).code).toBe("THROTTLING");
+    expect((error as ProviderError).message).not.toContain("prompt");
+  });
+});

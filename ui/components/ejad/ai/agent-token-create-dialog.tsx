@@ -4,9 +4,10 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Plus, TriangleAlert } from "lucide-react";
 import * as React from "react";
 import { CopyButton } from "@/components/ejad/copy-button";
-import { toastError } from "@/components/ejad/error-alert";
+import { ErrorAlert, toastError } from "@/components/ejad/error-alert";
 import { useI18n } from "@/components/ejad/i18n-provider";
 import { requestJson } from "@/components/ejad/request-json";
+import { useWorkspaceList } from "@/components/ejad/workspaces/use-workspace-list";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,8 +35,6 @@ import {
   type AgentExpiryDays,
   type AgentScope,
 } from "@/lib/ejad/ai/agent-tokens";
-import { WORKSPACES_QUERY, type Workspace } from "@/lib/ejad/workspaces";
-import { graphqlClient } from "@/lib/graphql/client";
 
 type Created = { token: string; item: { id: string; name: string } };
 
@@ -56,17 +55,8 @@ export function AgentTokenCreateDialog({
   const [submitted, setSubmitted] = React.useState(false);
   const [created, setCreated] = React.useState<Created | null>(null);
 
-  const { data: workspaces = [] } = useQuery({
-    queryKey: ["ejad-workspaces"],
-    enabled: open,
-    queryFn: async ({ signal }) =>
-      (
-        await graphqlClient<{ tenants: { items: Workspace[] } }>({
-          query: WORKSPACES_QUERY,
-          signal,
-        })
-      ).tenants.items,
-  });
+  const workspaceList = useWorkspaceList({ enabled: open });
+  const { workspaces } = workspaceList;
   const ids = workspaces.map((w) => w.id).slice(0, 100);
   const { data: roles = {} } = useQuery({
     queryKey: ["ejad-workspace-roles", ids],
@@ -199,7 +189,22 @@ export function AgentTokenCreateDialog({
                   {t("aiTokens.workspace")}
                   <span className="text-destructive"> *</span>
                 </Label>
-                <Select value={workspaceId} onValueChange={setWorkspaceId}>
+                {workspaceList.error ? (
+                  <ErrorAlert
+                    title={t("aiTokens.workspacesLoadFailed")}
+                    error={workspaceList.error}
+                    onRetry={() => workspaceList.refetch()}
+                  />
+                ) : !workspaceList.isPending && workspaces.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    {t("aiTokens.noWorkspaces")}
+                  </p>
+                ) : null}
+                <Select
+                  value={workspaceId}
+                  onValueChange={setWorkspaceId}
+                  disabled={workspaces.length === 0}
+                >
                   <SelectTrigger
                     className="w-full"
                     aria-label={t("aiTokens.workspace")}

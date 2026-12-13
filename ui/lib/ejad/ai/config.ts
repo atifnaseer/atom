@@ -66,3 +66,18 @@ export function mcpAllowedOrigins(
     });
   return [...new Set([publicAppUrl(env), ...extra])];
 }
+
+export const DEFAULT_DAILY_TOKEN_LIMIT = 200_000;
+export const MAX_DAILY_TOKEN_LIMIT = 100_000_000;
+
+/** Model tokens one workspace may use per UTC day (AI_DAILY_TOKEN_LIMIT). */
+export function aiDailyTokenLimit(
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  const raw = Number(env.AI_DAILY_TOKEN_LIMIT);
+  if (!Number.isInteger(raw) || raw < 1) return DEFAULT_DAILY_TOKEN_LIMIT;
+  return Math.min(raw, MAX_DAILY_TOKEN_LIMIT);
+}
+
+/** Most tool calls the in-app assistant makes for one question. */
+export const ASSISTANT_MAX_TOOL_CALLS = 8;

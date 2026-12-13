@@ -8,13 +8,18 @@
 
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { channelConnections } from "@/lib/ejad/ai/tools/connection-tools";
 import {
   requireWorkspace,
   resolveChannel,
   resolveDevice,
   workspaceField,
 } from "@/lib/ejad/ai/tools/helpers";
-import { type ToolDefinition, ToolError } from "@/lib/ejad/ai/tools/types";
+import {
+  type ToolCall,
+  type ToolDefinition,
+  ToolError,
+} from "@/lib/ejad/ai/tools/types";
 import { type Channel, channelLabel } from "@/lib/ejad/channels";
 import type { Device } from "@/lib/ejad/devices";
 import type { SenmlRecord } from "@/lib/ejad/messages";
@@ -54,8 +59,9 @@ const commandInput = z
     device: z
       .string()
       .min(1)
+      .optional()
       .describe(
-        "Sending device: ID or exact name. It must be connected to the channel for publishing.",
+        "Sending device: ID or exact name of a device that PUBLISHES on the channel (see list_connections), never the device being controlled unless it publishes there. Leave out to use the channel's only publisher.",
       ),
     payload: z
       .array(senmlRecord)
@@ -93,16 +99,62 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
+const MAX_LISTED = 5;
+
+function listed(devices: { name: string }[]): string {
+  const names = devices.slice(0, MAX_LISTED).map((d) => d.name);
+  return devices.length > MAX_LISTED
+    ? `${names.join(", ")} and ${devices.length - MAX_LISTED} more`
+    : names.join(", ");
+}
+
+/**
+ * The sending device: one with Publish on the channel. A named device
+ * without Publish is refused; with none named, the only publisher is used,
+ * and with several the model must ask the user which one.
+ */
+async function pickSender(
+  call: ToolCall,
+  channel: Channel,
+  named: string | undefined,
+): Promise<Device> {
+  const { channel: label, publishers } = await channelConnections(
+    call,
+    channel,
+  );
+  if (named) {
+    const device = await resolveDevice(call, named);
+    if (publishers.some((p) => p.id === device.id)) return device;
+    throw new ToolError(
+      "NOT_A_PUBLISHER",
+      publishers.length === 0
+        ? `${device.name} cannot publish on ${label}, and no device can. An Admin or Operator must connect one for publishing.`
+        : `${device.name} cannot publish on ${label}. Devices that can: ${listed(publishers)}.`,
+    );
+  }
+  if (publishers.length === 0)
+    throw new ToolError(
+      "NO_PUBLISHER",
+      `No device can publish on ${label}. An Admin or Operator must connect one for publishing.`,
+    );
+  if (publishers.length > 1)
+    throw new ToolError(
+      "SENDER_REQUIRED",
+      `Several devices can publish on ${label}: ${listed(publishers)}. Ask the user which one sends the command.`,
+    );
+  return resolveDevice(call, publishers[0].id);
+}
+
 export const sendCommand: ToolDefinition<CommandInput> = {
   name: "send_command",
   description:
-    "Publishes a SenML command on a channel as a device. Changes real equipment. The first call sends nothing: it returns CONFIRMATION_REQUIRED with the device, channel and payload, and the user confirms in the app. After the user has confirmed, call again with the same values and confirm: true. Needs the Operator or Admin role.",
+    "Publishes a SenML command on a channel as a sending device that has Publish on it (to control a device, use a channel that device subscribes to; see list_connections). Changes real equipment. The first call sends nothing: it returns CONFIRMATION_REQUIRED with the device, channel and payload, and the user confirms in the app. After the user has confirmed, call again with the same values and confirm: true. Needs the Operator or Admin role.",
   input: commandInput,
   ability: "manage",
   write: true,
   async prepare(input, call) {
     const channel = await resolveChannel(call, input.channel);
-    const device = await resolveDevice(call, input.device);
+    const device = await pickSender(call, channel, input.device);
     if (JSON.stringify(input.payload).length > MAX_SENML_BYTES)
       throw new ToolError(
         "PAYLOAD_TOO_LARGE",
@@ -125,6 +177,12 @@ export const sendCommand: ToolDefinition<CommandInput> = {
         )
         .digest("hex"),
       state,
+      // What Approve sends: the resolved ids, so it uses exactly this sender.
+      input: {
+        channel: channel.id,
+        device: device.id,
+        payload: input.payload,
+      },
     };
   },
   async handler(_input, call, prepared) {

@@ -30,6 +30,7 @@ import {
   type GaugeWidget,
   gaugeFraction,
   type LineWidget,
+  type SeriesRow,
   type TableWidget,
   type ThresholdColor,
   TIME_RANGE_SPECS,
@@ -68,7 +69,7 @@ function timeLabel(message: ReaderMessage | undefined) {
 // --- Line chart --------------------------------------------------------------
 
 export function LineChartWidget({ widget }: { widget: LineWidget }) {
-  const { t, localize, format } = useI18n();
+  const { t, localize } = useI18n();
   const { data, error, isPending } = useSeries(widget);
   if (isPending) return <Skeleton className="h-full w-full" />;
   if (error) return <Problem>{errorText(error)}</Problem>;
@@ -82,27 +83,55 @@ export function LineChartWidget({ widget }: { widget: LineWidget }) {
       />
     );
 
-  const config: ChartConfig = Object.fromEntries(
-    widget.names.map((name, index) => [
-      `s${index}`,
-      { label: name, theme: SERIES_COLORS[index % SERIES_COLORS.length] },
-    ]),
-  );
   const spec = TIME_RANGE_SPECS[widget.range];
   const now = data?.now ?? Date.now();
-  const longRange = spec.ms > 24 * 3_600_000;
+  return (
+    <SeriesLineChart
+      rows={rows}
+      labels={widget.names}
+      domain={[now - spec.ms, now]}
+    />
+  );
+}
+
+/**
+ * A time-series line chart: `rows` are keyed `t` (ms) and `s0`, `s1`, … in
+ * the order of `labels`. Shared by dashboard widgets and the AI assistant.
+ */
+export function SeriesLineChart({
+  rows,
+  labels,
+  domain,
+  className,
+}: {
+  rows: SeriesRow[];
+  labels: string[];
+  domain: [number, number];
+  className?: string;
+}) {
+  const { format } = useI18n();
+  const config: ChartConfig = Object.fromEntries(
+    labels.map((label, index) => [
+      `s${index}`,
+      { label, theme: SERIES_COLORS[index % SERIES_COLORS.length] },
+    ]),
+  );
+  const longRange = domain[1] - domain[0] > 24 * 3_600_000;
   const tickFormat = (time: number) =>
     format.date(time, longRange ? "dayMonth" : "time");
 
   return (
-    <ChartContainer config={config} className="aspect-auto h-full w-full">
+    <ChartContainer
+      config={config}
+      className={cn("aspect-auto h-full w-full", className)}
+    >
       <LineChart data={rows} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
         <CartesianGrid vertical={false} />
         <XAxis
           dataKey="t"
           type="number"
           scale="time"
-          domain={[now - spec.ms, now]}
+          domain={domain}
           tickFormatter={tickFormat}
           tickLine={false}
           axisLine={false}
@@ -127,12 +156,12 @@ export function LineChartWidget({ widget }: { widget: LineWidget }) {
             />
           }
         />
-        {widget.names.length > 1 ? (
+        {labels.length > 1 ? (
           <ChartLegend content={<ChartLegendContent />} />
         ) : null}
-        {widget.names.map((name, index) => (
+        {labels.map((label, index) => (
           <Line
-            key={name}
+            key={label}
             dataKey={`s${index}`}
             name={`s${index}`}
             type="monotone"

@@ -15,6 +15,7 @@ import {
   type BedrockConfig,
   BedrockProvider,
   type ConverseSend,
+  type ConverseStreamSend,
 } from "@/lib/ejad/ai/provider/bedrock";
 import {
   type ChatProvider,
@@ -81,13 +82,20 @@ export function bedrockConfig(
 /** The provider AI_PROVIDER names; throws ProviderConfigError. */
 export function getAiProvider(
   env: NodeJS.ProcessEnv = process.env,
-  overrides: { bedrockSend?: ConverseSend } = {},
+  overrides: {
+    bedrockSend?: ConverseSend;
+    bedrockStreamSend?: ConverseStreamSend;
+  } = {},
 ): ChatProvider {
   const provider = value(env, "AI_PROVIDER")?.toLowerCase();
   if (!provider) throw new ProviderConfigError("AI_PROVIDER is not set.");
   switch (provider) {
     case "bedrock":
-      return new BedrockProvider(bedrockConfig(env), overrides.bedrockSend);
+      return new BedrockProvider(
+        bedrockConfig(env),
+        overrides.bedrockSend,
+        overrides.bedrockStreamSend,
+      );
     default:
       throw new ProviderConfigError(
         `AI_PROVIDER must be one of: ${AI_PROVIDERS.join(", ")}.`,

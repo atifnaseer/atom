@@ -73,11 +73,12 @@ describe("visibleNavSections", () => {
 });
 
 describe("Overview section", () => {
-  it("links Home, Workspaces, AI agents and Users", () => {
+  it("links Home, Workspaces, AI agents, AI approvals and Users", () => {
     expect(hrefs(NAV_SECTIONS[0].items)).toEqual([
       "/dashboard",
       "/workspaces",
       "/ai/tokens",
+      "/ai/approvals",
       "/users",
     ]);
   });
@@ -91,6 +92,7 @@ describe("Overview section", () => {
       "/dashboard",
       "/workspaces",
       "/ai/tokens",
+      "/ai/approvals",
     ]);
     expect(overview(true)).toContain("/users");
   });
@@ -110,6 +112,7 @@ describe("sectionIsActive", () => {
 describe("AI agent pages", () => {
   it("are Ejad pages (translated), including the request pages", () => {
     expect(isEjadPath("/ai/tokens")).toBe(true);
+    expect(isEjadPath("/ai/approvals")).toBe(true);
     expect(
       isEjadPath("/ai/requests/0f1e2d3c-4b5a-4968-8776-655443322110"),
     ).toBe(true);
