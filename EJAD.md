@@ -199,8 +199,9 @@ Rules:
   workspace Admin; Operators (tenant `manage` only) are refused by Atom
   itself (test m57). Ejad's tenant writers are the workspace edit dialog
   (Edit shown only to platform admins and workspace Admins), workspace
-  creation (createTenant, platform `manage`) and role repair (roles and
-  blocks only). Atom's Administration → Tenants page still offers Edit to
+  creation (createTenant: platform `create`, which every logged-in user
+  has; it only makes a new workspace with the creator as its Admin, never
+  changes an existing one) and role repair (roles and blocks only). Atom's Administration → Tenants page still offers Edit to
   others; it now shows Atom's refusal.
 
 ## Go-live notes
