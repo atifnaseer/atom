@@ -252,6 +252,43 @@ describe("list_measurements", () => {
   });
 });
 
+describe("list_measurements for one device", () => {
+  const run = async (device: string) => {
+    const world = chatWorld("viewer");
+    const result = await runTool(
+      "list_measurements",
+      { device },
+      world.ctx,
+      world.deps,
+    );
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    return {
+      world,
+      data: result.data as {
+        device: { id: string };
+        channels: { channelId: string; measurements: { name: string }[] }[];
+      },
+    };
+  };
+
+  it("reads only what the device published (Explain this on a device)", async () => {
+    const { world, data } = await run(DEV1);
+    expect(data.device.id).toBe(DEV1);
+    expect(data.channels.map((c) => c.channelId)).toEqual([CH1]);
+    expect(data.channels[0].measurements).toHaveLength(3);
+    const params = world.readMessages.mock.calls.map(
+      ([args]) => (args as { params: URLSearchParams }).params,
+    );
+    expect(params.every((p) => p.get("publisher") === DEV1)).toBe(true);
+  });
+
+  it("leaves out channels without the device's readings", async () => {
+    const { data } = await run(DEV2);
+    expect(data.device.id).toBe(DEV2);
+    expect(data.channels).toEqual([]);
+  });
+});
+
 describe("send_command sender", () => {
   const ASK = { channel: CH2, payload: [{ n: "relay", vb: true }] };
 

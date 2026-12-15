@@ -8,7 +8,11 @@ import { TenantProvider } from "@/components/app-shell/tenant-provider";
 import { TenantSwitcher } from "@/components/app-shell/tenant-switcher";
 import { UserNav } from "@/components/app-shell/user-nav";
 import { BrandLogo } from "@/components/brand-logo";
-import { AssistantButton } from "@/components/ejad/ai/assistant/assistant-panel";
+import { AiGlobalProvider } from "@/components/ejad/ai/ai-features";
+import {
+  AssistantButton,
+  AssistantProvider,
+} from "@/components/ejad/ai/assistant/assistant-panel";
 import { EnglishOnly, useI18n } from "@/components/ejad/i18n-provider";
 import { SidebarNav } from "@/components/ejad/sidebar-nav";
 import {
@@ -35,11 +39,14 @@ export function AppShell({
   entityName,
   entityKind,
   sessionExpiresAt,
+  aiEnabled,
 }: {
   children: React.ReactNode;
   entityName: string;
   entityKind?: string;
   sessionExpiresAt: string;
+  /** EJAD_AI_ENABLED, read on the server. */
+  aiEnabled: boolean;
 }) {
   const { locale } = useI18n();
   const pathname = usePathname();
@@ -51,29 +58,33 @@ export function AppShell({
       <EnglishOnly>{children}</EnglishOnly>
     );
   return (
-    <TenantProvider>
-      <SessionRefresh expiresAt={sessionExpiresAt} />
-      <SidebarProvider>
-        <AppSidebar
-          entityName={entityName}
-          entityKind={entityKind}
-          side={locale === "ar" ? "right" : "left"}
-        />
-        <SidebarInset>
-          <header className="flex h-12 shrink-0 items-center gap-2 px-3">
-            <SidebarTrigger />
-            <div className="ms-auto">
-              <AssistantButton />
-            </div>
-          </header>
-          <main>
-            <div className="mx-auto flex w-full flex-col gap-6 p-4 sm:p-6 lg:p-8">
-              {content}
-            </div>
-          </main>
-        </SidebarInset>
-      </SidebarProvider>
-    </TenantProvider>
+    <AiGlobalProvider enabled={aiEnabled}>
+      <TenantProvider>
+        <AssistantProvider>
+          <SessionRefresh expiresAt={sessionExpiresAt} />
+          <SidebarProvider>
+            <AppSidebar
+              entityName={entityName}
+              entityKind={entityKind}
+              side={locale === "ar" ? "right" : "left"}
+            />
+            <SidebarInset>
+              <header className="flex h-12 shrink-0 items-center gap-2 px-3">
+                <SidebarTrigger />
+                <div className="ms-auto">
+                  <AssistantButton />
+                </div>
+              </header>
+              <main>
+                <div className="mx-auto flex w-full flex-col gap-6 p-4 sm:p-6 lg:p-8">
+                  {content}
+                </div>
+              </main>
+            </SidebarInset>
+          </SidebarProvider>
+        </AssistantProvider>
+      </TenantProvider>
+    </AiGlobalProvider>
   );
 }
 

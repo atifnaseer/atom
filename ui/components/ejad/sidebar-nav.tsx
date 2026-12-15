@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import * as React from "react";
 import { useTenant } from "@/components/app-shell/tenant-provider";
+import { useAiGlobal } from "@/components/ejad/ai/ai-features";
 import { useT } from "@/components/ejad/i18n-provider";
 import { useAccess } from "@/components/ejad/use-access";
 import {
@@ -43,8 +44,10 @@ export function SidebarNav() {
   // In icon-only mode labels and sub-menus are hidden, so show everything flat.
   const iconMode = state === "collapsed" && !isMobile;
   const { platformAdmin } = useAccess();
+  const aiEnabled = useAiGlobal();
   const sections = visibleNavSections(workspaceSelected, undefined, {
     platformAdmin,
+    aiEnabled,
   });
 
   return sections.map((section, index) => (

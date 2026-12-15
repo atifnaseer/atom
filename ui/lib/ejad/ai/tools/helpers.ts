@@ -288,6 +288,8 @@ export type MeasurementSummary = {
   max: number | null;
   avg: number | null;
   latest: ReturnType<typeof messageRow> | null;
+  /** Boolean measurements only: how many readings were true (alarms). */
+  trueCount?: number;
 };
 
 /** Per-measurement count, min/max/avg of numeric values, and the latest. */
@@ -296,7 +298,12 @@ export function summarizeMessages(
 ): MeasurementSummary[] {
   const byName = new Map<
     string,
-    MeasurementSummary & { sum: number; latestTime: number }
+    MeasurementSummary & {
+      sum: number;
+      latestTime: number;
+      bools: number;
+      trues: number;
+    }
   >();
   for (const message of messages) {
     const name = message.name ?? "";
@@ -313,6 +320,8 @@ export function summarizeMessages(
         latest: null,
         sum: 0,
         latestTime: Number.NEGATIVE_INFINITY,
+        bools: 0,
+        trues: 0,
       };
       byName.set(name, entry);
     }
@@ -324,19 +333,26 @@ export function summarizeMessages(
       entry.min = entry.min === null ? n : Math.min(entry.min, n);
       entry.max = entry.max === null ? n : Math.max(entry.max, n);
     }
+    if (typeof message.bool_value === "boolean") {
+      entry.bools += 1;
+      if (message.bool_value) entry.trues += 1;
+    }
     const time = messageDate(message.time)?.getTime() ?? 0;
     if (time >= entry.latestTime) {
       entry.latestTime = time;
       entry.latest = messageRow(message);
     }
   }
-  return [...byName.values()].map(({ sum, latestTime: _t, ...entry }) => ({
-    ...entry,
-    avg:
-      entry.numericCount > 0
-        ? Math.round((sum / entry.numericCount) * 1e6) / 1e6
-        : null,
-  }));
+  return [...byName.values()].map(
+    ({ sum, latestTime: _t, bools, trues, ...entry }) => ({
+      ...entry,
+      avg:
+        entry.numericCount > 0
+          ? Math.round((sum / entry.numericCount) * 1e6) / 1e6
+          : null,
+      ...(bools > 0 ? { trueCount: trues } : {}),
+    }),
+  );
 }
 
 /**

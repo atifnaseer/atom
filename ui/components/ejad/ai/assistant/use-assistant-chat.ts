@@ -5,6 +5,7 @@ import {
   type AssistantEvent,
   type AssistantNotice,
   type AssistantView,
+  type ExplainRequest,
   MAX_HISTORY_TEXT,
   MAX_HISTORY_TURNS,
 } from "@/lib/ejad/ai/assistant/types";
@@ -192,7 +193,7 @@ export function useAssistantChat(workspaceId: string | null) {
   );
 
   const send = React.useCallback(
-    async (text: string) => {
+    async (text: string, explain?: ExplainRequest) => {
       const question = text.trim();
       if (!question || busy) return;
       const history = historyFor(itemsRef.current);
@@ -222,7 +223,11 @@ export function useAssistantChat(workspaceId: string | null) {
           credentials: "same-origin",
           cache: "no-store",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ message: question, history }),
+          body: JSON.stringify({
+            message: question,
+            history,
+            ...(explain ? { explain } : {}),
+          }),
           signal: controller.signal,
         });
         if (!response.ok || !response.body) {

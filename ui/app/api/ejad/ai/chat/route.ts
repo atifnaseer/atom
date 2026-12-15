@@ -6,6 +6,10 @@ import {
 } from "@/lib/ejad/access-server";
 import { sharedTokenUsage, tokensLeft } from "@/lib/ejad/ai/assistant/budget";
 import { runConversation } from "@/lib/ejad/ai/assistant/conversation";
+import {
+  explainPrefill,
+  explainQuestion,
+} from "@/lib/ejad/ai/assistant/explain";
 import { systemPrompt } from "@/lib/ejad/ai/assistant/prompt";
 import {
   ASSISTANT_DISABLED,
@@ -27,6 +31,7 @@ import {
   createAuditSink,
 } from "@/lib/ejad/ai/tools/audit";
 import { graphqlWithToken } from "@/lib/ejad/ai/tools/graphql";
+import { getLocale } from "@/lib/ejad/i18n/server";
 
 const QUESTION_TIMEOUT_MS = 120_000;
 
@@ -60,6 +65,16 @@ export async function POST(request: Request) {
     await request.json().catch(() => null),
   );
   if (!parsed.success) return fail(BAD_QUESTION, 400, "BAD_REQUEST");
+  // "Explain this": the server builds the question and reads the widget's or
+  // device's data first; the browser's `message` is only the label it shows.
+  const explain = parsed.data.explain;
+  const startedAt = Date.now();
+  const question = explain
+    ? explainQuestion(explain, await getLocale(), startedAt)
+    : parsed.data.message;
+  const prefill = explain
+    ? explainPrefill(explain, startedAt)
+    : [{ name: "list_measurements", input: {} }];
 
   const usage = sharedTokenUsage();
   const limit = aiDailyTokenLimit();
@@ -123,13 +138,14 @@ export async function POST(request: Request) {
               now: new Date(),
             }),
             history: parsed.data.history,
-            question: parsed.data.message,
+            question,
           },
           {
             provider,
             tools: toolSpecs(),
             workspace: ws,
-            prefill: [{ name: "list_measurements", input: {} }],
+            prefill,
+            prefillViews: explain?.kind === "widget",
             signal,
             emit,
             tokensLeft: left,

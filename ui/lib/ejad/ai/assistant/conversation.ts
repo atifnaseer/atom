@@ -41,6 +41,8 @@ export type ConversationDeps = {
    * workspace's real channel and measurement names.
    */
   prefill?: { name: string; input: Record<string, unknown> }[];
+  /** Also show the prefill results' tables and charts ("Explain this"). */
+  prefillViews?: boolean;
   signal?: AbortSignal;
 };
 
@@ -120,6 +122,8 @@ export async function runConversation(
       deps.emit({ type: "tool", name: call.name });
       const result = await deps.runTool(call.name, call.input);
       const presented = presentToolResult(call.name, result);
+      if (deps.prefillViews)
+        for (const view of presented.views) deps.emit({ type: "view", view });
       uses.push({ type: "tool_use", id, name: call.name, input: call.input });
       results.push({
         type: "tool_result",

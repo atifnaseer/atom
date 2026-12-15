@@ -58,7 +58,7 @@ function Caption({
 
 function CellValue({ value, column }: { value: unknown; column: string }) {
   const { format } = useI18n();
-  if (value === null || value === undefined) return <>—</>;
+  if (value === null || value === undefined) return "—";
   if (column === "time" && typeof value === "string")
     return <>{format.date(value, "timeSeconds")}</>;
   if (typeof value === "number") return <>{formatReading(value)}</>;

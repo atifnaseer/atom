@@ -10,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
+import { ExplainButton } from "@/components/ejad/ai/assistant/assistant-panel";
 import { useStoreState } from "@/components/ejad/dashboards/use-widget-data";
 import {
   DeviceStatusWidgetView,
@@ -28,9 +29,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  type ExplainRequest,
+  MAX_EXPLAIN_TITLE,
+} from "@/lib/ejad/ai/assistant/types";
 import { type Channel, channelLabel } from "@/lib/ejad/channels";
 import {
+  type ChannelWidget,
   isChannelWidget,
+  TIME_RANGE_SPECS,
   WIDGET_SIZES,
   type Widget,
   type WidgetSize,
@@ -81,6 +88,23 @@ function WidgetBody({
     case "device_status":
       return <DeviceStatusWidgetView workspaceId={workspaceId} />;
   }
+}
+
+/** What "Explain this" sends for a channel widget (ids and settings only). */
+export function widgetExplainRequest(
+  widget: ChannelWidget,
+  title: string,
+): ExplainRequest {
+  const names =
+    widget.type === "line" ? widget.names : widget.name ? [widget.name] : [];
+  return {
+    kind: "widget",
+    widget: widget.type,
+    title: [...title].slice(0, MAX_EXPLAIN_TITLE).join(""),
+    channelId: widget.channelId,
+    names,
+    range: widget.type === "line" ? widget.range : "24h",
+  };
 }
 
 /** A short note when the widget's channel does not store its messages. */
@@ -162,6 +186,17 @@ export function WidgetCard({
         </div>
         {editing ? (
           <WidgetEditControls widget={widget} editing={editing} />
+        ) : isChannelWidget(widget) ? (
+          <ExplainButton
+            label={t("assistant.explainWidget", {
+              title,
+              range: localize(
+                TIME_RANGE_SPECS[widget.type === "line" ? widget.range : "24h"]
+                  .label,
+              ),
+            })}
+            explain={widgetExplainRequest(widget, title)}
+          />
         ) : null}
       </div>
       <div className="min-h-0 flex-1 px-4">

@@ -5,6 +5,7 @@ import {
   getServerToken,
   isExpired,
 } from "@/lib/auth/session";
+import { aiGloballyEnabled } from "@/lib/ejad/ai/global-switch";
 import { getEntityProfile } from "@/lib/entity/profile";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +37,7 @@ export default async function AdminLayout({
       entityName={profile.name}
       entityKind={profile.kind}
       sessionExpiresAt={session.expiresAt}
+      aiEnabled={aiGloballyEnabled()}
     >
       {children}
     </AppShell>

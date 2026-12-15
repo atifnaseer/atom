@@ -12,6 +12,7 @@ import {
 import Link from "next/link";
 import * as React from "react";
 import { useTenant } from "@/components/app-shell/tenant-provider";
+import { useAiGlobal } from "@/components/ejad/ai/ai-features";
 import { AnswerText } from "@/components/ejad/ai/assistant/answer-text";
 import { ApprovalCard } from "@/components/ejad/ai/assistant/approval-card";
 import { AssistantViewBlock } from "@/components/ejad/ai/assistant/assistant-views";
@@ -38,7 +39,10 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import type { Suggestion } from "@/lib/ejad/ai/assistant/suggestions";
+import type { ExplainRequest } from "@/lib/ejad/ai/assistant/types";
 import type { MessageKey } from "@/lib/ejad/i18n/messages";
 import { GLOBAL_TENANT } from "@/lib/tenant/context";
 
@@ -53,20 +57,27 @@ export type AssistantStatus = {
 
 export const ASSISTANT_STATUS_KEY = "ejad-ai-assistant";
 
-/** Whether the assistant is available in the selected workspace. */
+/**
+ * Whether the assistant is available in the selected workspace: AI on
+ * server-wide (EJAD_AI_ENABLED), a model provider, and the workspace's
+ * "AI assistant enabled" switch.
+ */
 export function useAssistantStatus() {
   const { selection } = useTenant();
+  const aiGlobal = useAiGlobal();
   const workspaceId = selection.id === GLOBAL_TENANT ? null : selection.id;
   const query = useQuery({
     queryKey: [ASSISTANT_STATUS_KEY, workspaceId],
-    enabled: workspaceId !== null,
+    enabled: aiGlobal && workspaceId !== null,
     retry: false,
     staleTime: 30_000,
     queryFn: ({ signal }) =>
       requestJson<AssistantStatus>("/api/ejad/ai/assistant", { signal }),
   });
   const status =
-    query.data && query.data.workspace?.id === workspaceId ? query.data : null;
+    aiGlobal && query.data && query.data.workspace?.id === workspaceId
+      ? query.data
+      : null;
   return {
     workspaceId,
     status,
@@ -74,25 +85,123 @@ export function useAssistantStatus() {
   };
 }
 
+type AssistantContextValue = {
+  available: boolean;
+  status: AssistantStatus | null;
+  /** Opens the panel. */
+  openPanel: () => void;
+  /**
+   * Opens the panel and asks `label` ("Explain this"); with `explain`, the
+   * server builds the real question from the widget or device.
+   */
+  ask: (label: string, explain?: ExplainRequest) => void;
+};
+
+const AssistantContext = React.createContext<AssistantContextValue>({
+  available: false,
+  status: null,
+  openPanel: () => {},
+  ask: () => {},
+});
+
+/** The assistant's availability and its panel, for any page. */
+export function useAssistant() {
+  return React.useContext(AssistantContext);
+}
+
+/**
+ * Holds the assistant panel and its chat for the whole app, so the top bar
+ * button and "Explain this" buttons open the same panel.
+ */
+export function AssistantProvider({ children }: { children: React.ReactNode }) {
+  const { available, status } = useAssistantStatus();
+  const [open, setOpen] = React.useState(false);
+  const chat = useAssistantChat(status?.workspace?.id ?? null);
+  const [draft, setDraft] = React.useState("");
+  const { busy, send } = chat;
+
+  const ask = React.useCallback(
+    (label: string, explain?: ExplainRequest) => {
+      setOpen(true);
+      // One answer at a time: while busy, leave the question in the box.
+      if (busy) setDraft(label);
+      else void send(label, explain);
+    },
+    [busy, send],
+  );
+  const value = React.useMemo(
+    () => ({
+      available,
+      status,
+      openPanel: () => setOpen(true),
+      ask,
+    }),
+    [available, status, ask],
+  );
+
+  return (
+    <AssistantContext.Provider value={value}>
+      {children}
+      {available && status ? (
+        <AssistantPanel
+          open={open}
+          onOpenChange={setOpen}
+          status={status}
+          chat={chat}
+          draft={draft}
+          setDraft={setDraft}
+        />
+      ) : null}
+    </AssistantContext.Provider>
+  );
+}
+
 /** The AI button in the top bar; hidden when the assistant is off. */
 export function AssistantButton() {
   const { t } = useI18n();
-  const { available, status } = useAssistantStatus();
-  const [open, setOpen] = React.useState(false);
-  if (!available || !status) return null;
+  const { available, openPanel } = useAssistant();
+  if (!available) return null;
   return (
-    <>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => setOpen(true)}
-        aria-label={t("assistant.open")}
-      >
-        <Sparkles />
-        <span className="hidden sm:inline">{t("assistant.open")}</span>
-      </Button>
-      <AssistantPanel open={open} onOpenChange={setOpen} status={status} />
-    </>
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={openPanel}
+      aria-label={t("assistant.open")}
+    >
+      <Sparkles />
+      <span className="hidden sm:inline">{t("assistant.open")}</span>
+    </Button>
+  );
+}
+
+/** "Explain this": opens the assistant on a widget or a device. */
+export function ExplainButton({
+  label,
+  explain,
+  variant = "ghost",
+  size = "icon",
+}: {
+  /** The question as the user sees it in the chat. */
+  label: string;
+  explain: ExplainRequest;
+  variant?: "ghost" | "outline";
+  size?: "icon" | "sm";
+}) {
+  const { t } = useI18n();
+  const { available, ask } = useAssistant();
+  if (!available) return null;
+  return (
+    <Button
+      variant={variant}
+      size={size}
+      className={size === "icon" ? "size-7" : undefined}
+      aria-label={t("assistant.explain")}
+      title={t("assistant.explain")}
+      onClick={() => ask(label, explain)}
+    >
+      <Sparkles />
+      {size === "icon" ? null : t("assistant.explain")}
+    </Button>
   );
 }
 
@@ -122,15 +231,19 @@ function AssistantPanel({
   open,
   onOpenChange,
   status,
+  chat,
+  draft,
+  setDraft,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   status: AssistantStatus;
+  chat: ReturnType<typeof useAssistantChat>;
+  draft: string;
+  setDraft: (draft: string) => void;
 }) {
   const { t, locale } = useI18n();
   const workspace = status.workspace;
-  const chat = useAssistantChat(workspace?.id ?? null);
-  const [draft, setDraft] = React.useState("");
   const endRef = React.useRef<HTMLDivElement>(null);
 
   // Follow the answer as it streams.
@@ -211,6 +324,12 @@ function AssistantPanel({
               <p className="text-sm text-muted-foreground">
                 {t("assistant.emptyHint")}
               </p>
+              {open ? (
+                <SuggestedQuestions
+                  workspaceId={workspace?.id ?? null}
+                  onPick={(text) => void chat.send(text)}
+                />
+              ) : null}
             </div>
           ) : (
             <div className="grid gap-4">
@@ -355,6 +474,66 @@ function ChatEntry({
           {t("assistant.toolCalls", { count: item.toolCalls })}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+/** Clickable questions built from the workspace's own data (no model). */
+function SuggestedQuestions({
+  workspaceId,
+  onPick,
+}: {
+  workspaceId: string | null;
+  onPick: (text: string) => void;
+}) {
+  const { t } = useI18n();
+  const { data, isPending, error } = useQuery({
+    queryKey: [ASSISTANT_STATUS_KEY, "suggestions", workspaceId],
+    enabled: workspaceId !== null,
+    retry: false,
+    staleTime: 2 * 60_000,
+    queryFn: ({ signal }) =>
+      requestJson<{ suggestions: Suggestion[] }>("/api/ejad/ai/suggestions", {
+        signal,
+      }),
+  });
+  if (error) return null;
+  if (isPending)
+    return (
+      <div className="grid gap-2 pt-4">
+        {[0, 1, 2, 3].map((key) => (
+          <Skeleton key={key} className="h-9" />
+        ))}
+      </div>
+    );
+  const items = data?.suggestions ?? [];
+  if (items.length === 0) return null;
+  return (
+    <div className="grid gap-2 pt-4 text-start">
+      <p className="text-xs font-medium text-muted-foreground">
+        {t("assistant.suggestTitle")}
+      </p>
+      <ul className="grid gap-2">
+        {items.map((item) => {
+          const text = t(
+            `assistant.suggest.${item.key}` as MessageKey,
+            item.vars,
+          );
+          return (
+            <li key={`${item.key}:${JSON.stringify(item.vars)}`}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-auto w-full justify-start whitespace-normal py-2 text-start font-normal"
+                onClick={() => onPick(text)}
+              >
+                {text}
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

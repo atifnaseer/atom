@@ -73,6 +73,9 @@ function compactSummary(entry: unknown) {
     max: entry.max,
     avg: entry.avg,
     latest: latest ? { time: latest.time, value: latest.value } : null,
+    ...(typeof entry.trueCount === "number"
+      ? { trueCount: entry.trueCount }
+      : {}),
   };
 }
 
@@ -83,7 +86,15 @@ function presentMessages(data: Obj): Presented {
   const measurements = arr(p?.summary ?? summary).map(compactSummary);
   const forModel: Obj = {
     ...rest,
-    ...(p ? { rowsRead: p.rowsRead, complete: p.complete } : {}),
+    ...(p
+      ? {
+          rowsRead: p.rowsRead,
+          complete: p.complete,
+          ...(p.complete === false && str(p.readFrom)
+            ? { readFrom: p.readFrom }
+            : {}),
+        }
+      : {}),
     measurements,
     ...(rows.length > 0 && rows.length <= MODEL_MAX_ROWS
       ? { messages: rows }

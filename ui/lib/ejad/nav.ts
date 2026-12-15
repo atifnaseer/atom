@@ -40,6 +40,8 @@ export type NavLink = {
   globalOnly?: boolean;
   /** Shown only to platform admins. */
   platformAdminOnly?: boolean;
+  /** An AI page: hidden while EJAD_AI_ENABLED is false. */
+  ai?: boolean;
 };
 
 export type NavGroup = {
@@ -92,12 +94,14 @@ export const NAV_SECTIONS: NavSection[] = [
         key: "nav.aiAgents",
         href: "/ai/tokens",
         icon: Bot,
+        ai: true,
       },
       {
         title: "AI approvals",
         key: "nav.aiApprovals",
         href: "/ai/approvals",
         icon: ShieldCheck,
+        ai: true,
       },
       {
         title: "Users",
@@ -244,11 +248,15 @@ export function sectionIsActive(pathname: string, section: NavSection) {
 export function visibleNavSections(
   workspaceSelected: boolean,
   sections: NavSection[] = NAV_SECTIONS,
-  { platformAdmin = false }: { platformAdmin?: boolean } = {},
+  {
+    platformAdmin = false,
+    aiEnabled = true,
+  }: { platformAdmin?: boolean; aiEnabled?: boolean } = {},
 ): NavSection[] {
   const keep = (link: NavLink) =>
     !(workspaceSelected && link.globalOnly) &&
-    !(link.platformAdminOnly && !platformAdmin);
+    !(link.platformAdminOnly && !platformAdmin) &&
+    !(link.ai && !aiEnabled);
   return sections
     .map((section) => ({
       ...section,

@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { AUTH_COOKIE, AUTH_META_COOKIE } from "@/lib/auth/constants";
+import { aiGloballyEnabled, isAiApiPath } from "@/lib/ejad/ai/global-switch";
 import { LANDING_PATH } from "@/lib/ejad/routes";
 
 const REDIRECT_TO_LOGIN = new Set(["/verify-email", "/callback"]);
@@ -40,6 +41,18 @@ function clearAuthCookies(response: NextResponse) {
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // AI routes (matched below only for this): gone while EJAD_AI_ENABLED is
+  // false, before any auth or handler runs. AI pages 404 in their layout.
+  if (isAiApiPath(pathname)) {
+    return aiGloballyEnabled()
+      ? NextResponse.next()
+      : NextResponse.json(
+          { message: "Not found", code: "NOT_FOUND" },
+          { status: 404 },
+        );
+  }
+
   const auth = authState(request);
   const reauth = request.nextUrl.searchParams.has(REAUTH_PARAM);
 
@@ -69,5 +82,10 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api|_next|favicon.ico|.*\\..*).*)"],
+  matcher: [
+    "/((?!api|_next|favicon.ico|.*\\..*).*)",
+    // Only for the global AI switch; other API routes skip the proxy.
+    "/api/ejad/ai/:path*",
+    "/api/mcp/:path*",
+  ],
 };
