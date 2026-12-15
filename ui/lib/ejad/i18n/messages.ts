@@ -2667,6 +2667,79 @@ export const messages = {
     en: "The assistant failed unexpectedly.",
     ar: "تعطّل المساعد بشكل غير متوقع.",
   },
+  "assistant.explain": { en: "Explain this", ar: "اشرح هذا" },
+  "assistant.explainWidget": {
+    en: "Explain “{title}” ({range})",
+    ar: "اشرح «{title}» ({range})",
+  },
+  "assistant.explainDevice": {
+    en: "Explain the device {name}",
+    ar: "اشرح حالة الجهاز {name}",
+  },
+  "assistant.suggestTitle": { en: "Try asking", ar: "جرّب أن تسأل" },
+  "assistant.suggest.warmest": {
+    en: "Which room is warmest right now?",
+    ar: "أي غرفة هي الأدفأ الآن؟",
+  },
+  "assistant.suggest.temperatureOf": {
+    en: "What is the temperature of {device} right now?",
+    ar: "ما درجة حرارة {device} الآن؟",
+  },
+  "assistant.suggest.offline": {
+    en: "Are any devices offline?",
+    ar: "هل توجد أجهزة غير متصلة؟",
+  },
+  "assistant.suggest.power": {
+    en: "Show power usage for the last hour",
+    ar: "اعرض استهلاك الطاقة في آخر ساعة",
+  },
+  "assistant.suggest.humidity": {
+    en: "What was the average humidity of {device} in the last hour?",
+    ar: "ما متوسط الرطوبة في {device} خلال آخر ساعة؟",
+  },
+  "assistant.suggest.alarms": {
+    en: "Were there any alarms in the last 24 hours?",
+    ar: "هل حدثت أي إنذارات في آخر ٢٤ ساعة؟",
+  },
+  "assistant.suggest.channelSummary": {
+    en: "Summarise the {channel} channel for the last 24 hours",
+    ar: "لخّص بيانات القناة {channel} في آخر ٢٤ ساعة",
+  },
+  "assistant.suggest.whatData": {
+    en: "What data does this workspace store?",
+    ar: "ما البيانات المخزّنة في مساحة العمل هذه؟",
+  },
+  "assistant.suggest.listDevices": {
+    en: "Which devices are in this workspace?",
+    ar: "ما الأجهزة الموجودة في مساحة العمل هذه؟",
+  },
+  "assistant.suggest.recent": {
+    en: "What changed in the last hour?",
+    ar: "ما الذي تغيّر في آخر ساعة؟",
+  },
+  "assistant.suggest.turnOn": {
+    en: "Turn on {device}",
+    ar: "شغّل {device}",
+  },
+  "insights.title": { en: "AI insights", ar: "رؤى الذكاء الاصطناعي" },
+  "insights.generating": {
+    en: "Looking at the last 24 hours…",
+    ar: "جارٍ تحليل آخر ٢٤ ساعة…",
+  },
+  "insights.failed": {
+    en: "Insights are not available right now. Please try again later.",
+    ar: "الرؤى غير متاحة الآن. يُرجى المحاولة لاحقًا.",
+  },
+  "insights.budget": {
+    en: "The AI assistant has used today's allowance for this workspace, so there are no new insights until tomorrow.",
+    ar: "استهلك المساعد الذكي حصة اليوم لمساحة العمل هذه، لذا لا توجد رؤى جديدة حتى الغد.",
+  },
+  "insights.generatedAt": { en: "Generated {time}", ar: "أُنشئت {time}" },
+  "insights.refresh": { en: "Refresh", ar: "تحديث" },
+  "insights.note": {
+    en: "Written by AI from the last 24 hours of stored data; check important values.",
+    ar: "كتبها الذكاء الاصطناعي من بيانات آخر ٢٤ ساعة المخزّنة؛ تحقّق من القيم المهمة.",
+  },
 } satisfies Messages;
 
 export type MessageKey = keyof typeof messages;

@@ -5,6 +5,7 @@ import { ArrowLeft, CircleOff, CirclePlay, Cpu, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
+import { ExplainButton } from "@/components/ejad/ai/assistant/assistant-panel";
 import { ConnectionsTab } from "@/components/ejad/connections/connections-tab";
 import { DeviceConnectDialog } from "@/components/ejad/connections/device-connect-dialog";
 import { useDeviceConnections } from "@/components/ejad/connections/use-connections";
@@ -140,26 +141,34 @@ export function DeviceDetailView({
           </span>
         }
         actions={
-          canManage ? (
-            <>
-              <Button
-                variant="outline"
-                disabled={readOnly}
-                onClick={() => setToggling(true)}
-              >
-                {enabled ? <CircleOff /> : <CirclePlay />}
-                {enabled ? t("common.disable") : t("common.enable")}
-              </Button>
-              <Button
-                variant="destructive"
-                disabled={readOnly}
-                onClick={() => setDeleting(true)}
-              >
-                <Trash2 />
-                {t("common.delete")}
-              </Button>
-            </>
-          ) : null
+          <>
+            <ExplainButton
+              variant="outline"
+              size="sm"
+              label={t("assistant.explainDevice", { name: device.name })}
+              explain={{ kind: "device", deviceId: device.id }}
+            />
+            {canManage ? (
+              <>
+                <Button
+                  variant="outline"
+                  disabled={readOnly}
+                  onClick={() => setToggling(true)}
+                >
+                  {enabled ? <CircleOff /> : <CirclePlay />}
+                  {enabled ? t("common.disable") : t("common.enable")}
+                </Button>
+                <Button
+                  variant="destructive"
+                  disabled={readOnly}
+                  onClick={() => setDeleting(true)}
+                >
+                  <Trash2 />
+                  {t("common.delete")}
+                </Button>
+              </>
+            ) : null}
+          </>
         }
       >
         <code className="font-mono text-xs text-muted-foreground">

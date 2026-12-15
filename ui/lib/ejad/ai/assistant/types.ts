@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 import type { ConfirmationView } from "@/lib/ejad/ai/tools/types";
+import { LINE_MAX_SERIES, TIME_RANGES } from "@/lib/ejad/dashboards";
 
 /** Workspace attribute holding the "AI assistant enabled" switch. */
 export const AI_ASSISTANT_ATTRIBUTE = "ai_assistant_enabled";
@@ -19,6 +20,31 @@ export function assistantEnabled(
 export const MAX_QUESTION_LENGTH = 2000;
 export const MAX_HISTORY_TURNS = 12;
 export const MAX_HISTORY_TEXT = 4000;
+
+/** Longest widget title passed to the model (as quoted data). */
+export const MAX_EXPLAIN_TITLE = 120;
+
+/**
+ * "Explain this" (Phase AI-2): what the user pressed the button on. Only
+ * ids and the widget's settings; the server reads the data itself, as the
+ * user, with the same tools.
+ */
+export const explainSchema = z.discriminatedUnion("kind", [
+  z
+    .object({
+      kind: z.literal("widget"),
+      widget: z.enum(["line", "value", "gauge", "table"]),
+      title: z.string().max(MAX_EXPLAIN_TITLE),
+      channelId: z.guid(),
+      /** Measurement names; empty for a table of every measurement. */
+      names: z.array(z.string().min(1).max(100)).max(LINE_MAX_SERIES),
+      range: z.enum(TIME_RANGES),
+    })
+    .strict(),
+  z.object({ kind: z.literal("device"), deviceId: z.guid() }).strict(),
+]);
+
+export type ExplainRequest = z.infer<typeof explainSchema>;
 
 /**
  * One question. History is text only (what the user asked, what the
@@ -38,6 +64,8 @@ export const chatRequestSchema = z
       )
       .max(MAX_HISTORY_TURNS * 2)
       .default([]),
+    /** Set by an "Explain this" button; `message` is then its label. */
+    explain: explainSchema.optional(),
   })
   .strict();
 

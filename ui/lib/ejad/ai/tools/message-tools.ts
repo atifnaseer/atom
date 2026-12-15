@@ -14,6 +14,7 @@ import {
   nanos,
   requireWorkspace,
   resolveChannel,
+  resolveDevice,
   resolveGroupSubtree,
   summarizeMessages,
   timeRange,
@@ -32,7 +33,9 @@ import {
   EMPTY_FILTERS,
   filtersToParams,
   MESSAGE_AGGREGATIONS,
+  messageDate,
   READER_MAX_LIMIT,
+  type ReaderMessage,
   readerParams,
 } from "@/lib/ejad/messages";
 import { storeState } from "@/lib/ejad/store-messages";
@@ -113,6 +116,13 @@ const measurementsInput = z
       .describe(
         "Only this channel (ID, route or exact name). Leave out for every channel that stores messages.",
       ),
+    device: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "Only what this device (ID or exact name) published; channels without its readings are left out.",
+      ),
   })
   .strict();
 
@@ -137,6 +147,9 @@ export const listMeasurements: ToolDefinition<
       });
       channels = resources.items.filter((c) => storeState(c).enabled);
     }
+    const device = input.device
+      ? await resolveDevice(call, input.device)
+      : null;
     const checked = channels.slice(0, MEASUREMENTS_MAX_CHANNELS);
     const out = [];
     for (const channel of checked) {
@@ -153,7 +166,10 @@ export const listMeasurements: ToolDefinition<
           workspaceId,
           channelId: channel.id,
           params: readerParamsOrThrow(
-            new URLSearchParams({ limit: String(LATEST_SCAN) }),
+            new URLSearchParams({
+              limit: String(LATEST_SCAN),
+              ...(device ? { publisher: device.id } : {}),
+            }),
           ),
           signal: call.ctx.signal,
         });
@@ -169,6 +185,7 @@ export const listMeasurements: ToolDefinition<
       } catch {
         readable = false;
       }
+      if (device && readable && measurements.length === 0) continue;
       out.push({
         channel: channelLabel(channel),
         channelId: channel.id,
@@ -179,6 +196,7 @@ export const listMeasurements: ToolDefinition<
     }
     return {
       now: new Date(call.deps.now()).toISOString(),
+      ...(device ? { device: { id: device.id, name: device.name } } : {}),
       channels: out,
       truncated: channels.length > checked.length,
     };
@@ -263,6 +281,7 @@ export const queryMessages: ToolDefinition<z.infer<typeof queryInput>> = {
             presentation: {
               rowsRead: page.messages.length,
               complete: page.total <= page.messages.length,
+              readFrom: oldestTime(page.messages),
               summary: summarizeMessages(page.messages),
               series: chartSeries(page.messages, fromMs, toMs),
             },
@@ -271,6 +290,16 @@ export const queryMessages: ToolDefinition<z.infer<typeof queryInput>> = {
     };
   },
 };
+
+/** The oldest reading's time (ISO), i.e. where a partial read starts. */
+function oldestTime(messages: ReaderMessage[]): string | null {
+  let oldest = Number.POSITIVE_INFINITY;
+  for (const message of messages) {
+    const time = messageDate(message.time)?.getTime();
+    if (time !== undefined && time < oldest) oldest = time;
+  }
+  return Number.isFinite(oldest) ? new Date(oldest).toISOString() : null;
+}
 
 // --- list_silent_devices -----------------------------------------------------
 

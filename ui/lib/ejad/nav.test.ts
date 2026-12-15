@@ -96,6 +96,20 @@ describe("Overview section", () => {
     ]);
     expect(overview(true)).toContain("/users");
   });
+
+  it("hides AI agents and AI approvals when AI is off server-wide", () => {
+    const overview = (aiEnabled: boolean) =>
+      hrefs(
+        visibleNavSections(false, undefined, { aiEnabled })[0]?.items ?? [],
+      );
+    expect(overview(true)).toContain("/ai/tokens");
+    expect(overview(false)).toEqual(["/dashboard", "/workspaces"]);
+    const everything = (aiEnabled: boolean) =>
+      visibleNavSections(true, undefined, { aiEnabled, platformAdmin: true })
+        .flatMap((s) => hrefs(s.items))
+        .filter((href) => href.startsWith("/ai"));
+    expect(everything(false)).toEqual([]);
+  });
 });
 
 describe("sectionIsActive", () => {

@@ -203,6 +203,45 @@ Rules:
   has; it only makes a new workspace with the creator as its Admin, never
   changes an existing one) and role repair (roles and blocks only). Atom's Administration → Tenants page still offers Edit to
   others; it now shows Atom's refusal.
+- AI-2 quick wins (Phase AI-2): global switch `EJAD_AI_ENABLED` (default
+  true; lib/ejad/ai/global-switch.ts, read at request time). When false,
+  proxy.ts answers 404 on /api/ejad/ai/* and /api/mcp before any auth
+  (its matcher includes those two prefixes only for this),
+  app/(admin)/ai/layout.tsx 404s the AI pages, and the admin layout passes
+  the flag to the client (AiGlobalProvider) so the sidebar hides AI agents
+  and AI approvals, and the assistant, Explain this, Home insights and
+  suggestions never render. When true, the workspace switch applies as
+  before. AssistantProvider (assistant-panel.tsx, in the app shell) owns
+  the panel and its chat; `useAssistant().ask(label, explain)` opens it
+  from anywhere.
+  Suggested questions: GET /api/ejad/ai/suggestions (view) runs
+  list_measurements (+ list_connections for Operators/Admins) as the user
+  through runAiTool and builds 4-6 `{key, vars}` items
+  (lib/ejad/ai/assistant/suggestions.ts); no model call; the browser words
+  them (`assistant.suggest.*`); a "Turn on <device>" item only with
+  `manage`, and clicking it only proposes (approval card as in A3). Cached
+  2 minutes per user and workspace in memory.
+  Explain this: the Sparkles button on channel widgets and "Explain this"
+  on the device page call the chat route with `explain` (widget: type,
+  title, channelId, names, range; device: deviceId; ids and settings only,
+  zod-strict). The server builds the question (explain.ts: widget JSON-
+  quoted as data, "Answer in <locale>") and runs prefill tools as the user
+  first (widget: query_messages per series, at most 4, chart shown under
+  the answer; device: get_device, list_connections and list_measurements
+  with `device`, which reads by publisher so other devices' readings on a
+  shared channel are left out). Same budget and audit as any question.
+  Home insights: GET/POST /api/ejad/ai/insights; lib/ejad/ai/assistant/
+  insights.ts reads list_measurements, query_messages (last 24 h, up to 6
+  storing channels; `readFrom` when the 1000-row page is partial) and
+  list_silent_devices (60 min) as the user, then one model call without
+  tools that returns `{"en":[...],"ar":[...]}` (max 3 each, 280 chars).
+  Cached per workspace in memory for 6 hours (failures 10 minutes;
+  concurrent loads share one generation); Refresh (POST, `manage`)
+  regenerates at most every 2 minutes. Budget used up → "budget" note.
+  Audited as one `assistant_question` row (tool calls, tokens; Atom
+  accepts counts only on that tool name) plus a row per tool call. With
+  the workspace switch off, all three are hidden (the routes answer 403
+  AI_DISABLED, as the chat does).
 
 ## Go-live notes
 
@@ -212,3 +251,7 @@ Open items to settle before production:
   AI_DAILY_TOKEN_LIMIT is kept in the UI server's memory, so it resets
   whenever the server restarts and is not shared between instances. Before
   production it must be stored persistently (e.g. in Atom or the database).
+- AI insights (Phase AI-2): the Home insights cache and the suggestions
+  cache are in the UI server's memory too (lost on restart, not shared
+  between instances); a restart only means the next Home load generates
+  again.

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DashboardOverview } from "@/components/dashboard/dashboard-overview";
 import { EmptyState } from "@/components/ejad/empty-state";
+import { AiInsightsCard } from "@/components/ejad/home/ai-insights-card";
 import { WorkspaceOverview } from "@/components/ejad/home/workspace-overview";
 import { EnglishOnly } from "@/components/ejad/i18n-provider";
 import { PageHeader } from "@/components/ejad/page-header";
@@ -11,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getServerSession } from "@/lib/auth/session";
 import { loadAccess } from "@/lib/ejad/access-server";
+import { aiGloballyEnabled } from "@/lib/ejad/ai/global-switch";
 import { getI18n } from "@/lib/ejad/i18n/server";
 import { getServerWorkspaceId } from "@/lib/ejad/workspace";
 
@@ -60,6 +62,9 @@ export default async function HomePage() {
           />
         </Card>
       )}
+      {workspaceId && aiGloballyEnabled() ? (
+        <AiInsightsCard key={`ai-${workspaceId}`} workspaceId={workspaceId} />
+      ) : null}
       {platformAdmin ? (
         <section aria-label={t("home.platform")} className="grid gap-4">
           <h2 className="flex items-center gap-2 text-lg font-semibold">
