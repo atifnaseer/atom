@@ -9,9 +9,11 @@ import {
   deviceRow,
   devicesInGroups,
   includeChildGroupsField,
+  latestByPublisher,
   messageRow,
   messagesResult,
   nanos,
+  readingAge,
   requireWorkspace,
   resolveChannel,
   resolveDevice,
@@ -26,7 +28,6 @@ import {
   type Channel,
   channelLabel,
 } from "@/lib/ejad/channels";
-import { latestByName } from "@/lib/ejad/dashboards";
 import { DEVICES_QUERY, type Device } from "@/lib/ejad/devices";
 import {
   AGGREGATION_INTERVALS,
@@ -93,12 +94,15 @@ export const getLatestValues: ToolDefinition<z.infer<typeof latestInput>> = {
       latest = pages.flatMap((page) => page.messages.map(messageRow));
     } else {
       const page = await read({ limit: String(LATEST_SCAN) });
-      latest = latestByName(page.messages).map(messageRow);
+      latest = latestByPublisher(page.messages).map(messageRow);
     }
+    const now = call.deps.now();
     return {
       channel: { id: channel.id, name: channelLabel(channel) },
       storesMessages: storeState(channel).enabled,
-      values: latest.slice(0, call.deps.maxRows),
+      values: latest
+        .slice(0, call.deps.maxRows)
+        .map((row) => ({ ...row, ...readingAge(row.time, now) })),
     };
   },
 };
@@ -131,7 +135,7 @@ export const listMeasurements: ToolDefinition<
 > = {
   name: "list_measurements",
   description:
-    "What data exists: for each channel that stores messages, the measurement names (SenML n) recently stored, with unit, latest value and its time. Use the channel name and the exact measurement name from here in query_messages.",
+    "What data exists: for each channel that stores messages, the measurement names (SenML n) recently stored, with the device that published them, unit, latest value, its time and how long ago that was. Pass `device` to see only one device's readings. Use the channel name and the exact measurement name from here in query_messages.",
   input: measurementsInput,
   ability: "view",
   async handler(input, call) {
@@ -150,15 +154,28 @@ export const listMeasurements: ToolDefinition<
     const device = input.device
       ? await resolveDevice(call, input.device)
       : null;
+    const now = call.deps.now();
+    // Every reading is named with the device that published it, so one
+    // device's values are never read as another's on a shared channel.
+    const names = await call.deps
+      .gql<{ entities: { items: Device[] } }>({
+        query: DEVICES_QUERY,
+        variables: { tenantId: workspaceId, limit: 200, offset: 0 },
+      })
+      .then((r) => new Map(r.entities.items.map((d) => [d.id, d.name])))
+      .catch(() => new Map<string, string>());
     const checked = channels.slice(0, MEASUREMENTS_MAX_CHANNELS);
     const out = [];
     for (const channel of checked) {
       call.targets.add(channel.id);
       let measurements: {
         name: string | null;
+        device: string | null;
         unit: string | null;
         latestValue: unknown;
         latestTime: string | null;
+        ago?: string;
+        minutesAgo?: number;
       }[] = [];
       let readable = true;
       try {
@@ -173,14 +190,22 @@ export const listMeasurements: ToolDefinition<
           ),
           signal: call.ctx.signal,
         });
-        measurements = latestByName(page.messages)
+        measurements = latestByPublisher(
+          device
+            ? page.messages.filter((m) => m.publisher === device.id)
+            : page.messages,
+        )
           .map(messageRow)
           .slice(0, MAX_NAMES)
           .map((row) => ({
             name: row.name,
+            device: row.publisher
+              ? (names.get(row.publisher) ?? row.publisher)
+              : null,
             unit: row.unit,
             latestValue: row.value,
             latestTime: row.time,
+            ...readingAge(row.time, now),
           }));
       } catch {
         readable = false;
@@ -195,8 +220,9 @@ export const listMeasurements: ToolDefinition<
       });
     }
     return {
-      now: new Date(call.deps.now()).toISOString(),
+      now: new Date(now).toISOString(),
       ...(device ? { device: { id: device.id, name: device.name } } : {}),
+      note: "Each value belongs only to the device in its `device` field. `ago` is how old the latest reading is: say it, and never call a device still reporting when its latest reading is old.",
       channels: out,
       truncated: channels.length > checked.length,
     };
@@ -282,7 +308,7 @@ export const queryMessages: ToolDefinition<z.infer<typeof queryInput>> = {
               rowsRead: page.messages.length,
               complete: page.total <= page.messages.length,
               readFrom: oldestTime(page.messages),
-              summary: summarizeMessages(page.messages),
+              summary: summarizeMessages(page.messages, now),
               series: chartSeries(page.messages, fromMs, toMs),
             },
           }

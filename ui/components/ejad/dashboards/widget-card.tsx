@@ -69,7 +69,7 @@ export type WidgetEditing = {
   onResize: (size: WidgetSize) => void;
 };
 
-function WidgetBody({
+export function WidgetBody({
   widget,
   workspaceId,
 }: {

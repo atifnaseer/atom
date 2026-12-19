@@ -7,6 +7,7 @@ import { checkAlias, WORKSPACE_CHECK_ACTIONS } from "@/lib/ejad/access";
 import type { AuditRecord } from "@/lib/ejad/ai/tools/audit";
 import { createAuditSink } from "@/lib/ejad/ai/tools/audit";
 import { createConfirmationStore } from "@/lib/ejad/ai/tools/confirmations";
+import { createDraftStore } from "@/lib/ejad/ai/tools/drafts";
 import type {
   TokenScope,
   ToolContext,
@@ -101,6 +102,12 @@ export function createWorld(
     messages?: ReaderMessage[];
     atomAuditFails?: boolean;
     logFails?: boolean;
+    /** Atom audit rows (authz.check / auth.login denies) for diagnose. */
+    auditRows?: { event: string; details: Record<string, unknown> }[];
+    /** Channel ids ejad-store reports; null = it does not answer. */
+    storing?: string[] | null;
+    /** The user holds platform-wide manage (platform admin). */
+    platformAdmin?: boolean;
     /** Channel connections; default: DEV1 publishes on CH2, DEV2 subscribes. */
     connections?: {
       deviceId: string;
@@ -182,7 +189,7 @@ export function createWorld(
         case "EjadAccess": {
           const allowed = new Set(ROLE_ACTIONS[role]);
           const out: Record<string, { allowed: boolean }> = {
-            platform: { allowed: false },
+            platform: { allowed: options.platformAdmin === true },
           };
           const inWorkspace = v.workspaceId === WS;
           for (const action of WORKSPACE_CHECK_ACTIONS)
@@ -336,31 +343,27 @@ export function createWorld(
         }
         case "EjadSubjectPolicies": {
           if (role === "viewer") throw new Error("forbidden");
-          return {
-            directPolicies: {
-              total: 1,
-              items: [
-                {
-                  id: "p1",
-                  tenantId: WS,
-                  subjectKind: "entity",
-                  subjectId: v.subjectId,
-                  permissionBlockId: "b1",
-                  permissionBlock: {
-                    id: "b1",
-                    tenantId: WS,
-                    scopeMode: "object",
-                    objectKind: "resource",
-                    objectType: "resource:channel",
-                    objectId: CH2,
-                    groupId: null,
-                    effect: "allow",
-                    actions: [{ id: "publish", name: "publish" }],
-                  },
-                },
-              ],
-            },
-          };
+          const items = connections
+            .filter((c) => c.deviceId === v.subjectId)
+            .map((c, index) => ({
+              id: `p${index}`,
+              tenantId: WS,
+              subjectKind: "entity",
+              subjectId: c.deviceId,
+              permissionBlockId: `b${index}`,
+              permissionBlock: {
+                id: `b${index}`,
+                tenantId: WS,
+                scopeMode: "object",
+                objectKind: "resource",
+                objectType: "resource:channel",
+                objectId: c.channelId,
+                groupId: null,
+                effect: "allow",
+                actions: c.actions.map((name) => ({ id: name, name })),
+              },
+            }));
+          return { directPolicies: { total: items.length, items } };
         }
         case "EjadSendTargets":
           return {
@@ -387,6 +390,36 @@ export function createWorld(
               expiresAt: null,
             },
           };
+        case "EjadDeviceCredentials":
+          return {
+            credentials: {
+              total: 1,
+              items: [
+                {
+                  id: "cred-1",
+                  kind: "shared_key",
+                  identifier: DEVICE_KEY,
+                  status: "active",
+                  expiresAt: null,
+                  createdAt: "2026-12-01T00:00:00Z",
+                  managedBy: null,
+                },
+              ],
+            },
+          };
+        case "EjadDiagnoseAudit": {
+          if (role === "viewer" || role === "none")
+            throw new Error("forbidden");
+          const items = (options.auditRows ?? [])
+            .filter((r) => r.event === v.event)
+            .map((r) => ({
+              details: r.details,
+              createdAt: "2026-12-12T11:00:00Z",
+            }));
+          return { auditLogs: { total: items.length, items } };
+        }
+        case "EjadDiagnoseWorkspace":
+          return { tenant: { id: WS, alias: "ejad-demo" } };
         case "EjadRecordAiToolCall":
           if (options.atomAuditFails) throw new TypeError("fetch failed");
           atomAudits.push(v.input as unknown as Record<string, unknown>);
@@ -439,6 +472,9 @@ export function createWorld(
     httpUrl: "http://adapter.test/http",
     fetch: fetch as never,
     confirmations: createConfirmationStore(),
+    drafts: createDraftStore(),
+    storeStatus: async () =>
+      options.storing === undefined ? [CH1] : options.storing,
   };
   const ctx: ToolContext = {
     token: USER_TOKEN,

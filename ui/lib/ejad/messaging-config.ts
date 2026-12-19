@@ -28,3 +28,34 @@ export function messagingEndpoints(): MessagingEndpoints {
     mqttPort: Number.isInteger(port) && port > 0 ? port : 1883,
   };
 }
+
+/** ejad-store status endpoint base URL (GET /channels: ids it stores). */
+export function ejadStoreUrl(): string {
+  return (process.env.EJAD_STORE_STATUS_URL ?? "http://localhost:9019").replace(
+    /\/+$/,
+    "",
+  );
+}
+
+/**
+ * Channel ids the ejad-store service is storing now, or null when it does
+ * not answer. Its status endpoint lists ids only (no auth, no data).
+ */
+export async function ejadStoreChannels(
+  signal?: AbortSignal,
+): Promise<string[] | null> {
+  const timeout = AbortSignal.timeout(5_000);
+  try {
+    const response = await fetch(`${ejadStoreUrl()}/channels`, {
+      cache: "no-store",
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    if (!response.ok) return null;
+    const payload = (await response.json()) as { channels?: unknown };
+    return Array.isArray(payload.channels)
+      ? payload.channels.filter((id): id is string => typeof id === "string")
+      : null;
+  } catch {
+    return null;
+  }
+}

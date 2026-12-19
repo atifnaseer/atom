@@ -18,7 +18,11 @@ import type {
   ChatResponse,
 } from "@/lib/ejad/ai/provider/types";
 import { ProviderError } from "@/lib/ejad/ai/provider/types";
+import { toolSpecs } from "@/lib/ejad/ai/tools/runner";
 import type { ToolResult } from "@/lib/ejad/ai/tools/types";
+
+/** The tools the chat offers the model (as the chat route passes them). */
+const MODEL_TOOLS = toolSpecs();
 
 const WS = { id: "dcb2b6e0-ec6a-4d46-b384-363918e729d4", name: "Smart Home" };
 
@@ -65,17 +69,21 @@ function run(
     ok: true,
     data: {},
   }),
-  options: { left?: number } = {},
+  options: { left?: number; question?: string } = {},
 ) {
   const { provider, requests } = scripted(turns);
   const events: AssistantEvent[] = [];
   const tool = vi.fn(runTool);
   let left = options.left ?? 1_000_000;
   const outcome = runConversation(
-    { system: "sys", history: [], question: "How warm is the bedroom?" },
+    {
+      system: "sys",
+      history: [],
+      question: options.question ?? "How warm is the bedroom?",
+    },
     {
       provider,
-      tools: [],
+      tools: MODEL_TOOLS,
       runTool: tool,
       emit: (e) => events.push(e),
       tokensLeft: () => left,
@@ -273,7 +281,7 @@ describe("runConversation", () => {
       { system: "s", history: [], question: "q" },
       {
         provider,
-        tools: [],
+        tools: MODEL_TOOLS,
         runTool: vi.fn(),
         emit: (e) => events.push(e),
         tokensLeft: () => 10,
@@ -392,7 +400,7 @@ describe("prefill", () => {
       { system: "s", history: [], question: "q" },
       {
         provider,
-        tools: [],
+        tools: MODEL_TOOLS,
         runTool,
         emit: (e) => events.push(e),
         tokensLeft: () => 1000,
@@ -435,5 +443,256 @@ describe("restored chat history", async () => {
     ]);
     expect(items).toHaveLength(2);
     expect(items[1]).toMatchObject({ status: "stopped", views: [], cards: [] });
+  });
+});
+
+describe("AI-3 diagnose fixes in the chat", () => {
+  const diagnosisResult: ToolResult = {
+    ok: true,
+    data: {
+      device: { id: "d", name: "bedroom-climate-01", status: "active" },
+      checks: [
+        {
+          check: "publish",
+          status: "problem",
+          code: "PUBLISH_MISSING",
+          cause: "lost Publish",
+          fix: "connect",
+        },
+      ],
+      fixes: [
+        {
+          tool: "connect_device",
+          input: { device: "d", channel: "c", type: "publish" },
+        },
+      ],
+      canFix: true,
+    },
+  };
+
+  it("turns a diagnosis' fixes into approval cards, proposed by the chat", async () => {
+    const calls: string[] = [];
+    const { outcome, events, requests } = run(
+      [
+        turn([toolUse("t1", "diagnose_device", { device: "d" })], "tool_use"),
+        turn([{ type: "text", text: "It lost Publish; approve the fix." }]),
+      ],
+      async (name) => {
+        calls.push(name);
+        if (name === "diagnose_device") return diagnosisResult;
+        return {
+          ok: false,
+          error: { code: "CONFIRMATION_REQUIRED", message: "ask" },
+          confirmation: {
+            id: "c1",
+            tool: "connect_device",
+            origin: "chat",
+            approved: false,
+            expiresAt: "2026-12-15T00:05:00Z",
+            summary: { action: "connect" },
+          },
+        };
+      },
+    );
+    await outcome;
+    expect(calls).toEqual(["diagnose_device", "connect_device"]);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "confirmation",
+        confirmation: expect.objectContaining({ id: "c1" }),
+      }),
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "view",
+        view: expect.objectContaining({ kind: "diagnosis" }),
+      }),
+    );
+    const toModel = JSON.stringify(requests[1].messages.at(-1));
+    expect(toModel).toContain("fixCardsShown");
+    expect(toModel).not.toContain('"action"');
+  });
+
+  it("never runs an internal tool the model asks for", async () => {
+    const tool = vi.fn(async () => ({ ok: true, data: {} }) as ToolResult);
+    const { outcome } = run(
+      [
+        turn(
+          [
+            toolUse("t1", "set_channel_storage", {
+              channel: "c",
+              enabled: true,
+            }),
+          ],
+          "tool_use",
+        ),
+        turn([{ type: "text", text: "ok" }]),
+      ],
+      tool,
+    );
+    await outcome;
+    expect(tool).not.toHaveBeenCalled();
+  });
+});
+
+describe("dashboard requests", () => {
+  const QUESTION = "Build a dashboard for the kitchen and utilities";
+  const draftResult: ToolResult = {
+    ok: true,
+    data: {
+      draftId: "d1",
+      mode: "create",
+      title: "Kitchen & Utilities",
+      widgetCount: 1,
+      changes: [],
+      skipped: [],
+      canSave: true,
+      expiresAt: "2026-12-15T20:00:00.000Z",
+      layout: [{ id: "w", type: "device_status", title: "", size: "small" }],
+      channels: {},
+    },
+  };
+
+  it("makes the model call propose_dashboard when it answers in text", async () => {
+    const { outcome, events, requests, tool } = run(
+      [
+        turn([{ type: "text", text: "Here is a dashboard. Click Create." }]),
+        turn(
+          [toolUse("t1", "propose_dashboard", { groups: ["Kitchen"] })],
+          "tool_use",
+        ),
+        turn([{ type: "text", text: "A draft is ready; click Create." }]),
+      ],
+      async () => draftResult,
+      { question: QUESTION },
+    );
+    await outcome;
+    expect(requests[0].toolChoice).toBeUndefined();
+    expect(requests[1].toolChoice).toEqual({ name: "propose_dashboard" });
+    expect(requests[2].toolChoice).toBeUndefined();
+    expect(tool).toHaveBeenCalledWith("propose_dashboard", {
+      groups: ["Kitchen"],
+    });
+    expect(events).toContainEqual({ type: "text_reset" });
+    expect(events.some((e) => e.type === "view")).toBe(true);
+    expect(events.at(-1)).toEqual({
+      type: "done",
+      text: "A draft is ready; click Create.",
+      toolCalls: 1,
+    });
+  });
+
+  it("never tells the user to click Create when no draft card is shown", async () => {
+    const { outcome, events } = run(
+      [
+        turn(
+          [toolUse("t1", "propose_dashboard", { groups: ["Nowhere"] })],
+          "tool_use",
+        ),
+        turn([{ type: "text", text: 'Your draft is ready, press "Create".' }]),
+      ],
+      async () => ({
+        ok: false,
+        error: {
+          code: "NO_VALID_WIDGETS",
+          message: "No widget could be built.",
+        },
+      }),
+      { question: QUESTION },
+    );
+    await outcome;
+    expect(events).toContainEqual({ type: "notice", notice: "NO_DRAFT" });
+    expect(events.at(-1)).toEqual({ type: "done", text: "", toolCalls: 1 });
+  });
+
+  it("tells the model a failed draft has no preview", async () => {
+    const { outcome, requests } = run(
+      [
+        turn(
+          [toolUse("t1", "propose_dashboard", { groups: ["Nowhere"] })],
+          "tool_use",
+        ),
+        turn([{ type: "text", text: "The draft could not be built." }]),
+      ],
+      async () => ({
+        ok: false,
+        error: {
+          code: "NO_VALID_WIDGETS",
+          message: "No widget could be built.",
+        },
+      }),
+      { question: QUESTION },
+    );
+    await outcome;
+    expect(JSON.stringify(requests[1].messages.at(-1))).toContain("NO preview");
+  });
+
+  it("drops Create / Apply from the answer when the user can't save", async () => {
+    const viewerDraft: ToolResult = {
+      ok: true,
+      data: {
+        ...((draftResult.ok ? draftResult.data : {}) as Record<
+          string,
+          unknown
+        >),
+        canSave: false,
+      },
+    } as ToolResult;
+    const { outcome, events } = run(
+      [
+        turn(
+          [toolUse("t1", "propose_dashboard", { groups: ["Kitchen"] })],
+          "tool_use",
+        ),
+        turn([
+          {
+            type: "text",
+            text: "A draft is ready. Viewers can't save it. Click Create to save it.",
+          },
+        ]),
+      ],
+      async () => viewerDraft,
+      { question: QUESTION },
+    );
+    await outcome;
+    expect(events.at(-1)).toEqual({
+      type: "done",
+      text: "A draft is ready. Viewers can't save it.",
+      toolCalls: 1,
+    });
+  });
+
+  it("follows the route's judgement of the user's own message", async () => {
+    const { provider, requests } = scripted([
+      turn([{ type: "text", text: "It reports power." }]),
+    ]);
+    const events: AssistantEvent[] = [];
+    await runConversation(
+      // A server-built "Explain this" question that happens to mention one.
+      { system: "s", history: [], question: QUESTION },
+      {
+        provider,
+        tools: MODEL_TOOLS,
+        runTool: async () => ({ ok: true, data: {} }),
+        emit: (e) => events.push(e),
+        tokensLeft: () => 1000,
+        spend: () => {},
+        workspace: WS,
+        dashboardRequest: false,
+      },
+    );
+    expect(requests).toHaveLength(1);
+    expect(events).not.toContainEqual({ type: "notice", notice: "NO_DRAFT" });
+  });
+
+  it("leaves other questions alone", async () => {
+    const { outcome, events, requests } = run(
+      [turn([{ type: "text", text: "21 °C." }])],
+      undefined,
+      { question: "Which dashboards do I have?" },
+    );
+    await outcome;
+    expect(requests).toHaveLength(1);
+    expect(events.at(-1)).toMatchObject({ type: "done", text: "21 °C." });
   });
 });

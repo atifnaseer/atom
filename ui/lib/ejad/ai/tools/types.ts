@@ -5,6 +5,7 @@ import type { Ability, WorkspaceAccess } from "@/lib/ejad/access";
 import type { AgentScope } from "@/lib/ejad/ai/agent-tokens";
 import type { AuditSink } from "@/lib/ejad/ai/tools/audit";
 import type { ConfirmationStore } from "@/lib/ejad/ai/tools/confirmations";
+import type { DraftStore } from "@/lib/ejad/ai/tools/drafts";
 import type { MessagesPage } from "@/lib/ejad/messages";
 import type { GraphqlFn } from "@/lib/ejad/workspaces";
 
@@ -77,6 +78,13 @@ export type ToolDeps = {
   maxRows: number;
   httpUrl: string;
   fetch?: FetchFn;
+  /** Dashboard drafts (propose_dashboard); in-app chat only. */
+  drafts?: DraftStore;
+  /**
+   * Channel ids the ejad-store service is storing now (its status
+   * endpoint), or null when it does not answer.
+   */
+  storeStatus?: () => Promise<string[] | null>;
 };
 
 /** A tool's own failure, with a short code for the audit row. */
@@ -110,6 +118,13 @@ export type ToolDefinition<I = unknown> = {
   ability: Ability | null;
   /** Changes something outside Ejad's reads (needs a "write" token). */
   write?: boolean;
+  /**
+   * Never offered to the model or to MCP agents: only the app calls it
+   * (diagnose_device's fix proposals).
+   */
+  internal?: boolean;
+  /** Offered to the in-app assistant only, not to MCP agents. */
+  chatOnly?: boolean;
   /**
    * Write tools: resolves targets (adding their ids to call.targets) and
    * describes the exact action, before any audit row or confirmation.

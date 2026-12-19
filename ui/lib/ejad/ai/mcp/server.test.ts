@@ -110,6 +110,29 @@ describe("MCP tool specs", () => {
   });
 });
 
+describe("AI-3 tools over MCP", () => {
+  it("offers diagnose_device but not the chat-only or internal tools", () => {
+    const names = mcpToolSpecs("commands").map((t) => t.name);
+    expect(names).toContain("diagnose_device");
+    expect(names).not.toContain("propose_dashboard");
+    expect(names).not.toContain("connect_device");
+    expect(names).not.toContain("set_channel_storage");
+  });
+
+  it("refuses an internal tool called by name", async () => {
+    const world = createWorld({ role: "admin", tokenScope: "write" });
+    const out = await rpc("commands", world, "tools/call", {
+      name: "connect_device",
+      arguments: { device: DEV1, channel: CH1, type: "publish" },
+    });
+    expect(out.result?.isError).toBe(true);
+    expect(out.result?.structuredContent).toMatchObject({
+      error: { code: "UNKNOWN_TOOL" },
+    });
+    expect(world.deps.confirmations.list(USER, WS, Date.now())).toEqual([]);
+  });
+});
+
 describe("MCP over Streamable HTTP", () => {
   it("initializes and lists tools", async () => {
     const world = createWorld({ role: "admin" });

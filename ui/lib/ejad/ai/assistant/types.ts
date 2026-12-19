@@ -3,8 +3,14 @@
 // AssistantEvent per line.
 
 import { z } from "zod";
+import type { DiagnosisCheck } from "@/lib/ejad/ai/tools/diagnose-tool";
+import type { DraftChange } from "@/lib/ejad/ai/tools/drafts";
 import type { ConfirmationView } from "@/lib/ejad/ai/tools/types";
-import { LINE_MAX_SERIES, TIME_RANGES } from "@/lib/ejad/dashboards";
+import {
+  LINE_MAX_SERIES,
+  TIME_RANGES,
+  type Widget,
+} from "@/lib/ejad/dashboards";
 
 /** Workspace attribute holding the "AI assistant enabled" switch. */
 export const AI_ASSISTANT_ATTRIBUTE = "ai_assistant_enabled";
@@ -42,6 +48,10 @@ export const explainSchema = z.discriminatedUnion("kind", [
     })
     .strict(),
   z.object({ kind: z.literal("device"), deviceId: z.guid() }).strict(),
+  /** "Diagnose" on the device page (Phase AI-3): runs diagnose_device. */
+  z
+    .object({ kind: z.literal("diagnose"), deviceId: z.guid() })
+    .strict(),
 ]);
 
 export type ExplainRequest = z.infer<typeof explainSchema>;
@@ -73,6 +83,28 @@ export type ChatRequestBody = z.input<typeof chatRequestSchema>;
 
 /** Numbers from a tool, as the browser draws them under the answer. */
 export type AssistantView =
+  | {
+      /** diagnose_device's checklist (the browser words each code). */
+      kind: "diagnosis";
+      device: { id: string; name: string; status: string };
+      checkedAt: string;
+      checks: Omit<DiagnosisCheck, "cause" | "fix" | "action">[];
+      canFix: boolean;
+    }
+  | {
+      /** propose_dashboard's draft: preview, Create / Apply and Discard. */
+      kind: "dashboard_draft";
+      draftId: string;
+      mode: "create" | "update";
+      title: string;
+      dashboard: { id: string; name: string } | null;
+      layout: Widget[];
+      channels: Record<string, string>;
+      changes: DraftChange[];
+      skipped: number;
+      canSave: boolean;
+      expiresAt: string;
+    }
   | {
       kind: "chart";
       channel: string | null;
@@ -116,7 +148,9 @@ export type AssistantNotice =
   | "COMMAND_FORBIDDEN"
   | "BUDGET_EXHAUSTED"
   | "TOOL_LIMIT"
-  | "NO_DATA";
+  | "NO_DATA"
+  /** A dashboard was asked for, but no draft card could be shown. */
+  | "NO_DRAFT";
 
 export type AssistantEvent =
   /** A tool started (its name only). */

@@ -17,7 +17,11 @@ import {
   USER,
   WS,
 } from "@/lib/ejad/ai/tools/fake-world.test-helper";
-import { chartSeries } from "@/lib/ejad/ai/tools/helpers";
+import {
+  chartSeries,
+  readingAge,
+  summarizeMessages,
+} from "@/lib/ejad/ai/tools/helpers";
 import { runTool } from "@/lib/ejad/ai/tools/runner";
 import type { ReaderMessage } from "@/lib/ejad/messages";
 
@@ -388,5 +392,138 @@ describe("list_connections", () => {
       ],
       publishesOn: [],
     });
+    // Stated as data: a commanded device's quiet periods are expected.
+    expect((forPlug.data as { reporting: string }).reporting).toMatch(
+      /^commanded:/,
+    );
+    const forSender = await runTool(
+      "list_connections",
+      { device: "cold-room-1" },
+      world.ctx,
+      world.deps,
+    );
+    if (!forSender.ok) throw new Error(JSON.stringify(forSender));
+    expect((forSender.data as { reporting: string }).reporting).toMatch(
+      /^own:/,
+    );
+  });
+});
+
+describe("readings and the device that published them", () => {
+  const HOUR = 3_600_000;
+  // Two devices on one channel, same measurement name: a busy meter that
+  // went quiet 2 h ago and a plug that last reported 3 days ago.
+  const shared: ReaderMessage[] = [
+    {
+      name: "power",
+      unit: "W",
+      value: 2225.4,
+      publisher: DEV1,
+      time: (NOW - 2 * HOUR) * 1e6,
+    },
+    {
+      name: "power",
+      unit: "W",
+      value: 5,
+      publisher: DEV2,
+      time: (NOW - 72 * HOUR) * 1e6,
+    },
+  ];
+  type Row = {
+    name: string;
+    device: string | null;
+    latestValue: unknown;
+    ago?: string;
+    minutesAgo?: number;
+  };
+  const rowsOf = (data: unknown) =>
+    (data as { channels: { measurements: Row[] }[] }).channels.flatMap(
+      (c) => c.measurements,
+    );
+
+  it("lists one row per device, named with its publisher", async () => {
+    const world = chatWorld("viewer", shared);
+    const result = await runTool(
+      "list_measurements",
+      {},
+      world.ctx,
+      world.deps,
+    );
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    const rows = rowsOf(result.data).sort((a, b) =>
+      String(a.device).localeCompare(String(b.device)),
+    );
+    expect(rows).toMatchObject([
+      { name: "power", device: "cold-room-1", latestValue: 2225.4 },
+      { name: "power", device: "cold-room-2", latestValue: 5 },
+    ]);
+  });
+
+  it("never gives another device's reading for one device", async () => {
+    const world = chatWorld("viewer", shared);
+    // Even if the reader ignored the publisher filter.
+    world.readMessages.mockImplementation(async () => ({
+      total: shared.length,
+      offset: 0,
+      limit: 100,
+      messages: shared,
+    }));
+    const result = await runTool(
+      "list_measurements",
+      { device: DEV2 },
+      world.ctx,
+      world.deps,
+    );
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    expect(rowsOf(result.data)).toMatchObject([
+      { device: "cold-room-2", latestValue: 5 },
+    ]);
+  });
+
+  it("says how long ago each latest reading was", async () => {
+    const world = chatWorld("viewer", shared);
+    const result = await runTool(
+      "list_measurements",
+      {},
+      world.ctx,
+      world.deps,
+    );
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    const byDevice = Object.fromEntries(
+      rowsOf(result.data).map((r) => [r.device, r]),
+    );
+    expect(byDevice["cold-room-1"]).toMatchObject({
+      ago: "2 h ago",
+      minutesAgo: 120,
+    });
+    expect(byDevice["cold-room-2"]).toMatchObject({
+      ago: "3 days ago",
+      minutesAgo: 72 * 60,
+    });
+    const latest = await runTool(
+      "get_latest_values",
+      { channel: CH1 },
+      world.ctx,
+      world.deps,
+    );
+    if (!latest.ok) throw new Error(JSON.stringify(latest));
+    expect(
+      (latest.data as { values: { publisher: string; ago: string }[] }).values,
+    ).toHaveLength(2);
+    expect(summarizeMessages(shared, NOW)[0]).toMatchObject({
+      ago: "2 h ago",
+      minutesAgo: 120,
+    });
+  });
+
+  it("words ages from minutes to days", () => {
+    const at = (ms: number) => new Date(NOW - ms).toISOString();
+    expect(readingAge(at(20_000), NOW)).toEqual({
+      ago: "less than a minute ago",
+      minutesAgo: 0,
+    });
+    expect(readingAge(at(14 * 60_000), NOW).ago).toBe("14 min ago");
+    expect(readingAge(at(131 * 60_000), NOW).ago).toBe("2 h 11 min ago");
+    expect(readingAge(null, NOW)).toEqual({});
   });
 });

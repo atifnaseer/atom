@@ -220,7 +220,17 @@ export function toConverseInput(
     modelId,
     messages,
     ...(request.system ? { system: [{ text: request.system }] } : {}),
-    ...(tools.length > 0 ? { toolConfig: { tools } } : {}),
+    ...(tools.length > 0
+      ? {
+          toolConfig: {
+            tools,
+            ...(request.toolChoice &&
+            tools.some((t) => t.toolSpec?.name === request.toolChoice?.name)
+              ? { toolChoice: { tool: { name: request.toolChoice.name } } }
+              : {}),
+          },
+        }
+      : {}),
     inferenceConfig: {
       maxTokens: request.maxTokens ?? DEFAULT_MAX_TOKENS,
       ...(request.temperature !== undefined

@@ -12,6 +12,7 @@ import {
 } from "@/lib/ejad/ai/assistant/server";
 import { runAiTool } from "@/lib/ejad/ai/tools";
 import { sharedConfirmationStore } from "@/lib/ejad/ai/tools/confirmations";
+import { isFixTool } from "@/lib/ejad/ai/tools/fix-tools";
 import { isUuid } from "@/lib/ejad/messages";
 
 const NOT_FOUND = "This confirmation has expired or does not exist.";
@@ -45,6 +46,9 @@ export async function POST(_request: Request, ctx: Ctx) {
   const entry = store.get(id, guard.entityId, guard.workspaceId, Date.now());
   if (!entry || entry.origin !== "chat" || !entry.request)
     return fail(NOT_FOUND, 404, "NOT_FOUND");
+  // Diagnose fixes are made by the app through the existing routes, and
+  // reported to ./result; this route only sends commands.
+  if (isFixTool(entry.tool)) return fail(NOT_FOUND, 404, "NOT_FOUND");
   if (!entry.approved) return fail(COMMAND_NOT_APPROVED, 409, "NOT_APPROVED");
 
   const result = await runAiTool(

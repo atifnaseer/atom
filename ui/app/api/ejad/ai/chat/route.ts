@@ -7,9 +7,15 @@ import {
 import { sharedTokenUsage, tokensLeft } from "@/lib/ejad/ai/assistant/budget";
 import { runConversation } from "@/lib/ejad/ai/assistant/conversation";
 import {
+  deviceQuestion,
   explainPrefill,
   explainQuestion,
 } from "@/lib/ejad/ai/assistant/explain";
+import {
+  deviceInQuestion,
+  isDashboardRequest,
+  isDeviceQuestion,
+} from "@/lib/ejad/ai/assistant/intent";
 import { systemPrompt } from "@/lib/ejad/ai/assistant/prompt";
 import {
   ASSISTANT_DISABLED,
@@ -31,6 +37,7 @@ import {
   createAuditSink,
 } from "@/lib/ejad/ai/tools/audit";
 import { graphqlWithToken } from "@/lib/ejad/ai/tools/graphql";
+import { DEVICES_QUERY, type Device } from "@/lib/ejad/devices";
 import { getLocale } from "@/lib/ejad/i18n/server";
 
 const QUESTION_TIMEOUT_MS = 120_000;
@@ -69,12 +76,40 @@ export async function POST(request: Request) {
   // device's data first; the browser's `message` is only the label it shows.
   const explain = parsed.data.explain;
   const startedAt = Date.now();
+  const locale = await getLocale();
+  // A typed question about one device ("Explain living-plug-01") reads
+  // what the device's Explain button reads: its connections (who may
+  // command it) and only its own readings.
+  const askedDevice =
+    !explain &&
+    isDeviceQuestion(parsed.data.message) &&
+    !isDashboardRequest(parsed.data.message)
+      ? await graphqlWithToken(token)<{ entities: { items: Device[] } }>({
+          query: DEVICES_QUERY,
+          variables: { tenantId: guard.workspaceId, limit: 200, offset: 0 },
+        })
+          .then((r) => deviceInQuestion(parsed.data.message, r.entities.items))
+          .catch(() => null)
+      : null;
   const question = explain
-    ? explainQuestion(explain, await getLocale(), startedAt)
-    : parsed.data.message;
+    ? explainQuestion(explain, locale, startedAt)
+    : askedDevice
+      ? deviceQuestion(parsed.data.message, askedDevice, locale, startedAt)
+      : parsed.data.message;
+  const dashboardRequest =
+    !explain && !askedDevice && isDashboardRequest(parsed.data.message);
+  // A dashboard request also starts from the group names, so rooms and
+  // areas ("the kitchen and utilities") go to propose_dashboard as groups.
   const prefill = explain
     ? explainPrefill(explain, startedAt)
-    : [{ name: "list_measurements", input: {} }];
+    : askedDevice
+      ? explainPrefill({ kind: "device", deviceId: askedDevice }, startedAt)
+      : dashboardRequest
+        ? [
+            { name: "list_groups", input: {} },
+            { name: "list_measurements", input: {} },
+          ]
+        : [{ name: "list_measurements", input: {} }];
 
   const usage = sharedTokenUsage();
   const limit = aiDailyTokenLimit();
@@ -145,7 +180,9 @@ export async function POST(request: Request) {
             tools: toolSpecs(),
             workspace: ws,
             prefill,
-            prefillViews: explain?.kind === "widget",
+            dashboardRequest,
+            prefillViews:
+              explain?.kind === "widget" || explain?.kind === "diagnose",
             signal,
             emit,
             tokensLeft: left,

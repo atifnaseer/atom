@@ -76,6 +76,9 @@ function compactSummary(entry: unknown) {
     ...(typeof entry.trueCount === "number"
       ? { trueCount: entry.trueCount }
       : {}),
+    ...(typeof entry.ago === "string"
+      ? { latestAgo: entry.ago, minutesAgo: entry.minutesAgo }
+      : {}),
   };
 }
 
@@ -157,6 +160,10 @@ export function presentToolResult(name: string, result: ToolResult): Presented {
   switch (name) {
     case "query_messages":
       return presentMessages(data);
+    case "diagnose_device":
+      return presentDiagnosis(data);
+    case "propose_dashboard":
+      return presentDraft(data);
     case "get_latest_values": {
       const values = arr(data.values).filter(isObj);
       const view = table(
@@ -201,4 +208,71 @@ export function presentToolResult(name: string, result: ToolResult): Presented {
     default:
       return { forModel: data, views: [] };
   }
+}
+
+/** The checklist for the browser; causes and fixes in English for the model. */
+function presentDiagnosis(data: Obj): Presented {
+  const checks = arr(data.checks).filter(isObj);
+  const device = isObj(data.device) ? data.device : {};
+  const view: AssistantView = {
+    kind: "diagnosis",
+    device: {
+      id: str(device.id) ?? "",
+      name: str(device.name) ?? "",
+      status: str(device.status) ?? "",
+    },
+    checkedAt: str(data.checkedAt) ?? new Date().toISOString(),
+    checks: checks.map((c) => ({
+      check: c.check as never,
+      status: c.status as never,
+      code: str(c.code) ?? "",
+      ...(isObj(c.channel) ? { channel: c.channel as never } : {}),
+      ...(isObj(c.vars) ? { vars: c.vars as never } : {}),
+      ...(str(c.link) ? { link: c.link as never } : {}),
+    })),
+    canFix: data.canFix === true,
+  };
+  return {
+    forModel: {
+      device: data.device,
+      checkedAt: data.checkedAt,
+      summary: data.summary,
+      checks: checks.map((c) => ({
+        check: c.check,
+        status: c.status,
+        ...(isObj(c.channel) ? { channel: c.channel.name } : {}),
+        cause: c.cause,
+        ...(c.fix ? { fix: c.fix } : {}),
+        ...(c.link === "credentials"
+          ? { where: "device page → Credentials tab (Reveal or Rotate)" }
+          : {}),
+      })),
+      canFix: data.canFix,
+      fixesOffered: arr(data.fixes).length,
+      note: data.note,
+    },
+    views: [view],
+  };
+}
+
+/** The draft card for the browser; a compact copy for the model. */
+function presentDraft(data: Obj): Presented {
+  const dashboard = isObj(data.dashboard) ? data.dashboard : null;
+  const view: AssistantView = {
+    kind: "dashboard_draft",
+    draftId: str(data.draftId) ?? "",
+    mode: data.mode === "update" ? "update" : "create",
+    title: str(data.title) ?? "",
+    dashboard: dashboard
+      ? { id: str(dashboard.id) ?? "", name: str(dashboard.name) ?? "" }
+      : null,
+    layout: arr(data.layout) as never,
+    channels: (isObj(data.channels) ? data.channels : {}) as never,
+    changes: arr(data.changes) as never,
+    skipped: arr(data.skipped).length,
+    canSave: data.canSave === true,
+    expiresAt: str(data.expiresAt) ?? "",
+  };
+  const { layout: _layout, channels: _channels, draftId: _id, ...rest } = data;
+  return { forModel: rest, views: [view] };
 }

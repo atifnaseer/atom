@@ -279,6 +279,43 @@ export function messageRow(message: ReaderMessage) {
   };
 }
 
+/**
+ * How long before `now` a reading was, for the model: it must say how old
+ * the latest reading is instead of judging the time itself.
+ */
+export function readingAge(
+  time: string | null,
+  now: number,
+): { ago: string; minutesAgo: number } | Record<string, never> {
+  const at = time ? Date.parse(time) : Number.NaN;
+  if (!Number.isFinite(at)) return {};
+  const minutes = Math.max(0, Math.floor((now - at) / 60_000));
+  let ago: string;
+  if (minutes < 1) ago = "less than a minute ago";
+  else if (minutes < 60) ago = `${minutes} min ago`;
+  else if (minutes < 48 * 60) {
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    ago = m ? `${h} h ${m} min ago` : `${h} h ago`;
+  } else ago = `${Math.floor(minutes / 1440)} days ago`;
+  return { ago, minutesAgo: minutes };
+}
+
+/**
+ * The latest message per measurement name AND publishing device: two
+ * devices sending "power" on one channel are two rows, never one.
+ */
+export function latestByPublisher(messages: ReaderMessage[]): ReaderMessage[] {
+  const seen = new Map<string, ReaderMessage>();
+  for (const message of messages) {
+    const key = `${message.name ?? ""}\u0000${message.publisher ?? ""}`;
+    const current = seen.get(key);
+    if (!current || (message.time ?? 0) > (current.time ?? 0))
+      seen.set(key, message);
+  }
+  return [...seen.values()];
+}
+
 export type MeasurementSummary = {
   name: string;
   unit: string | null;
@@ -290,11 +327,15 @@ export type MeasurementSummary = {
   latest: ReturnType<typeof messageRow> | null;
   /** Boolean measurements only: how many readings were true (alarms). */
   trueCount?: number;
+  /** With `now`: how long ago the latest reading was. */
+  ago?: string;
+  minutesAgo?: number;
 };
 
 /** Per-measurement count, min/max/avg of numeric values, and the latest. */
 export function summarizeMessages(
   messages: ReaderMessage[],
+  now?: number,
 ): MeasurementSummary[] {
   const byName = new Map<
     string,
@@ -351,6 +392,7 @@ export function summarizeMessages(
           ? Math.round((sum / entry.numericCount) * 1e6) / 1e6
           : null,
       ...(bools > 0 ? { trueCount: trues } : {}),
+      ...(now !== undefined ? readingAge(entry.latest?.time ?? null, now) : {}),
     }),
   );
 }

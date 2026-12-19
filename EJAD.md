@@ -242,6 +242,72 @@ Rules:
   accepts counts only on that tool name) plus a row per tool call. With
   the workspace switch off, all three are hidden (the routes answer 403
   AI_DISABLED, as the chat does).
+- AI-3 (Phase AI-3): dashboard builder (C4) and troubleshooting (C5).
+  propose_dashboard (lib/ejad/ai/tools/dashboard-tool.ts, read tool,
+  chat only, not over MCP) turns the model's request into a draft in the
+  Phase 7 widget format: explicit `widgets` (channel + exact measurement
+  names) or `groups` / `devices`, for which the server picks widgets from
+  what those devices store (line per device and channel, gauge for %,
+  value for other numbers and on/off readings). Every channel must be in
+  the workspace and store messages, every measurement must be one the
+  reader has for it (exact, case-insensitive, or the only
+  "<device>:<name>" match); nothing is invented, the rest is `skipped`.
+  Every widget goes through parseWidget. A change to a dashboard gets the
+  full new layout and a list of changes. Drafts live in UI server memory
+  (lib/ejad/ai/tools/drafts.ts: per user and workspace, 30 minutes, used
+  once). The chat shows a preview card (widget list, live preview with the
+  dashboard widgets, Create / Apply changes, Discard). Only the click saves:
+  POST /api/ejad/ai/dashboard-drafts/[id] (Operator/Admin, AI switches on)
+  checks the layout again and saves with the user's own session through
+  createDashboard / saveDashboardLayout (refused with 409 DRAFT_OUTDATED if
+  the dashboard changed since the draft); DELETE discards. Audited:
+  propose_dashboard (tool row), propose_dashboard_saved / _discarded.
+  Yes/no readings (leak, door, motion, smoke) are always value widgets: a
+  line or gauge asked for them is turned into value widgets (`adjusted`).
+  A "new" dashboard titled like an existing one becomes a change to it.
+  Dashboard requests are enforced in code, not only by the prompt
+  (lib/ejad/ai/assistant/intent.ts; Nova Lite does not reliably follow it):
+  the chat prefills list_groups + list_measurements; if the model answers
+  without calling propose_dashboard, that answer is dropped and it is made
+  to call it once (Bedrock toolChoice); if no draft card was shown, a
+  NO_DRAFT notice appears and an answer telling the user to click Create /
+  Apply is removed; a failed draft tells the model there is no preview.
+  diagnose_device (lib/ejad/ai/tools/diagnose-tool.ts, read tool, also over
+  MCP) checks, as the user, only through Atom, the reader and ejad-store's
+  status endpoint (EJAD_STORE_STATUS_URL, default http://localhost:9019,
+  GET /channels): device enabled; an active shared key (status only, never
+  the key); Publish/Subscribe connections (channels it published to before
+  or that Atom refused, per the audit log, without Publish → problem);
+  for subscribers the devices that may command it; Store messages on its
+  channels and whether ejad-store stores them; last publish per channel
+  (silent after 3 usual gaps, min 5 min; quiet subscribers are normal);
+  Atom's authz.check denies for this device (24 h); wrong-key logins
+  (auth.login denies have no tenant, so only platform admins see them;
+  rows whose identifier is the device id are its problem, rows with the
+  workspace alias are key-only logins from any device and show as "info:
+  workspace-wide, may not be this device"); lockouts are "unknown": Atom
+  throttles a login identifier after 5 failures in 15 min (HTTP 429 "too
+  many failed login attempts", ATOM_LOGIN_FAILURE_LIMIT/_WINDOW_SECS) but
+  the UI cannot read that state, so the check says the device must wait a
+  few minutes after a 429. Each check is
+  ok / problem / info / unknown with an English cause and fix for the model and a
+  code the browser words (diagnose.code.*). Fixes (connect with
+  Publish/Subscribe, turn Store messages on) are internal write tools
+  (lib/ejad/ai/tools/fix-tools.ts: connect_device, set_channel_storage):
+  never offered to the model or MCP; the chat itself runs them after a
+  diagnosis (Operator/Admin only), which records a pending approval and
+  shows the usual approval card. After Approve
+  (POST /api/ejad/ai/confirmations/[id], audited _confirmed) the browser
+  makes the change through the existing routes in the user's session
+  (/api/ejad/connections, /api/ejad/channels/[id]/store), so the service
+  token stays in the connections route; then it posts the outcome to
+  /api/ejad/ai/confirmations/[id]/result, which reads the real state from
+  Atom as the user, uses the approval up and audits connect_device /
+  set_channel_storage (ok or error). /send refuses fix approvals. Key
+  problems only link to the Credentials tab. The device page has a
+  Diagnose button (explain kind "diagnose": prefill diagnose_device).
+  The chat runs only tools it offered the model (others → UNKNOWN_TOOL);
+  /api/mcp calls only listed tools.
 
 ## Go-live notes
 
@@ -251,6 +317,8 @@ Open items to settle before production:
   AI_DAILY_TOKEN_LIMIT is kept in the UI server's memory, so it resets
   whenever the server restarts and is not shared between instances. Before
   production it must be stored persistently (e.g. in Atom or the database).
+- AI dashboard drafts (Phase AI-3) are in the UI server's memory too, like
+  the approvals: one UI server instance, or a shared store.
 - AI insights (Phase AI-2): the Home insights cache and the suggestions
   cache are in the UI server's memory too (lost on restart, not shared
   between instances); a restart only means the next Home load generates
