@@ -5,6 +5,7 @@ import "server-only";
 import { aiMaxToolRows } from "@/lib/ejad/ai/config";
 import { createAuditSink } from "@/lib/ejad/ai/tools/audit";
 import { sharedConfirmationStore } from "@/lib/ejad/ai/tools/confirmations";
+import { sharedDraftStore } from "@/lib/ejad/ai/tools/drafts";
 import { graphqlWithToken } from "@/lib/ejad/ai/tools/graphql";
 import { runTool } from "@/lib/ejad/ai/tools/runner";
 import type {
@@ -12,10 +13,14 @@ import type {
   ToolDeps,
   ToolResult,
 } from "@/lib/ejad/ai/tools/types";
-import { httpAdapterUrl } from "@/lib/ejad/messaging-config";
+import { ejadStoreChannels, httpAdapterUrl } from "@/lib/ejad/messaging-config";
 import { readChannelMessages } from "@/lib/ejad/reader-server";
 
-export { AI_TOOLS, toolSpecs } from "@/lib/ejad/ai/tools/runner";
+export {
+  AI_TOOLS,
+  agentToolNames,
+  toolSpecs,
+} from "@/lib/ejad/ai/tools/runner";
 export type {
   TokenScope,
   ToolContext,
@@ -34,6 +39,8 @@ export function createToolDeps(ctx: ToolContext): ToolDeps {
     maxRows: aiMaxToolRows(),
     httpUrl: httpAdapterUrl(),
     confirmations: sharedConfirmationStore(),
+    drafts: sharedDraftStore(),
+    storeStatus: () => ejadStoreChannels(ctx.signal),
   };
 }
 

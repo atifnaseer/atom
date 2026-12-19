@@ -2566,6 +2566,10 @@ export const messages = {
     en: "No stored readings were found for this period.",
     ar: "لم تُعثر على قراءات مخزنة لهذه الفترة.",
   },
+  "assistant.notice.NO_DRAFT": {
+    en: "No dashboard draft could be built, so there is nothing to create or apply. Try naming the rooms, devices or measurements you want.",
+    ar: "تعذّر إنشاء مسودة لوحة، لذا لا يوجد ما يمكن إنشاؤه أو تطبيقه. جرّب ذكر الغرف أو الأجهزة أو القياسات التي تريدها.",
+  },
   "assistant.view.latest": { en: "Latest values", ar: "أحدث القيم" },
   "assistant.view.summary": { en: "Summary", ar: "ملخص" },
   "assistant.view.silent": { en: "Silent devices", ar: "الأجهزة الصامتة" },
@@ -2739,6 +2743,319 @@ export const messages = {
   "insights.note": {
     en: "Written by AI from the last 24 hours of stored data; check important values.",
     ar: "كتبها الذكاء الاصطناعي من بيانات آخر ٢٤ ساعة المخزّنة؛ تحقّق من القيم المهمة.",
+  },
+  // --- Phase AI-3: diagnose (C5) ------------------------------------------
+  "assistant.tool.diagnose_device": {
+    en: "Checking the device",
+    ar: "جارٍ فحص الجهاز",
+  },
+  "assistant.tool.propose_dashboard": {
+    en: "Drafting a dashboard",
+    ar: "جارٍ إعداد مسودة لوحة",
+  },
+  "assistant.tool.connect_device": {
+    en: "Preparing a fix",
+    ar: "جارٍ تجهيز إصلاح",
+  },
+  "assistant.tool.set_channel_storage": {
+    en: "Preparing a fix",
+    ar: "جارٍ تجهيز إصلاح",
+  },
+  "diagnose.button": { en: "Diagnose", ar: "تشخيص" },
+  "diagnose.question": {
+    en: "Why isn't {name} sending data?",
+    ar: "لماذا لا يرسل {name} بيانات؟",
+  },
+  "diagnose.title": { en: "Diagnosis of {name}", ar: "تشخيص {name}" },
+  "diagnose.problems": {
+    en: { one: "{count} problem", other: "{count} problems" },
+    ar: {
+      zero: "لا مشكلات",
+      one: "مشكلة واحدة",
+      two: "مشكلتان",
+      few: "{count} مشكلات",
+      many: "{count} مشكلة",
+      other: "{count} مشكلة",
+    },
+  },
+  "diagnose.allOk": { en: "No problems found", ar: "لم تُعثر على مشكلات" },
+  "diagnose.cannotFix": {
+    en: "Your role can't change connections or storage. Ask an Operator or Admin to apply the fixes.",
+    ar: "دورك لا يسمح بتغيير الاتصالات أو التخزين. اطلب من مشغّل أو مسؤول تطبيق الإصلاحات.",
+  },
+  "diagnose.openCredentials": {
+    en: "Open the Credentials tab",
+    ar: "افتح تبويب بيانات الاعتماد",
+  },
+  "diagnose.openConnections": {
+    en: "Open the Connections tab",
+    ar: "افتح تبويب الاتصالات",
+  },
+  "diagnose.status.ok": { en: "OK", ar: "سليم" },
+  "diagnose.status.problem": { en: "Problem", ar: "مشكلة" },
+  "diagnose.status.info": { en: "Info", ar: "معلومة" },
+  "diagnose.status.unknown": { en: "Not checked", ar: "لم يُفحص" },
+  "diagnose.check.device": { en: "Device", ar: "الجهاز" },
+  "diagnose.check.device_key": { en: "Key", ar: "المفتاح" },
+  "diagnose.check.publish": { en: "Publish", ar: "النشر" },
+  "diagnose.check.subscribe": { en: "Subscribe", ar: "الاشتراك" },
+  "diagnose.check.store": { en: "Store messages", ar: "تخزين الرسائل" },
+  "diagnose.check.last_seen": { en: "Last publish", ar: "آخر نشر" },
+  "diagnose.check.refusals": {
+    en: "Refused attempts",
+    ar: "المحاولات المرفوضة",
+  },
+  "diagnose.check.key_failures": {
+    en: "Wrong-key logins",
+    ar: "محاولات دخول بمفتاح خاطئ",
+  },
+  "diagnose.check.lockout": { en: "Lockouts", ar: "الإقفال" },
+  "diagnose.code.DEVICE_ENABLED": {
+    en: "{device} exists in this workspace and is enabled.",
+    ar: "{device} موجود في مساحة العمل هذه ومُفعَّل.",
+  },
+  "diagnose.code.DEVICE_DISABLED": {
+    en: "{device} is not enabled ({status}), so everything it sends is refused. Enable it on its page if it should work.",
+    ar: "{device} غير مُفعَّل ({status})، لذا يُرفض كل ما يرسله. فعّله من صفحته إن كان يجب أن يعمل.",
+  },
+  "diagnose.code.KEY_HIDDEN": {
+    en: "The device's keys can't be checked with your role.",
+    ar: "لا يمكن فحص مفاتيح الجهاز بدورك الحالي.",
+  },
+  "diagnose.code.KEY_ACTIVE": {
+    en: "The device has an active key.",
+    ar: "لدى الجهاز مفتاح نشط.",
+  },
+  "diagnose.code.KEY_EXPIRED": {
+    en: "The device's key has expired, so it can't authenticate. Rotate it in the Credentials tab and update the device.",
+    ar: "انتهت صلاحية مفتاح الجهاز فلا يمكنه المصادقة. دوّره من تبويب بيانات الاعتماد وحدّث الجهاز.",
+  },
+  "diagnose.code.NO_ACTIVE_KEY": {
+    en: "The device has no active key, so it can't authenticate. Create one in the Credentials tab and update the device.",
+    ar: "ليس لدى الجهاز مفتاح نشط فلا يمكنه المصادقة. أنشئ مفتاحًا من تبويب بيانات الاعتماد وحدّث الجهاز.",
+  },
+  "diagnose.code.CONNECTIONS_HIDDEN": {
+    en: "The device's connections can't be read with your role, so Publish and Subscribe were not checked.",
+    ar: "لا يمكن قراءة اتصالات الجهاز بدورك الحالي، لذا لم يُفحص النشر والاشتراك.",
+  },
+  "diagnose.code.PUBLISH_MISSING": {
+    en: "{device} sent data to {channel} before, but it is no longer connected there with Publish, so its messages are refused.",
+    ar: "أرسل {device} بيانات إلى {channel} سابقًا، لكنه لم يعد متصلًا بها بصلاحية النشر، لذا تُرفض رسائله.",
+  },
+  "diagnose.code.PUBLISH_OK": {
+    en: "May publish on {channel}.",
+    ar: "يمكنه النشر على {channel}.",
+  },
+  "diagnose.code.NO_PUBLISH": {
+    en: "{device} is not connected with Publish to any channel, so it can't send data anywhere. Connect it in the Connections tab.",
+    ar: "{device} غير متصل بصلاحية النشر بأي قناة، لذا لا يمكنه إرسال بيانات. اربطه من تبويب الاتصالات.",
+  },
+  "diagnose.code.SUBSCRIBE_NO_SENDER": {
+    en: "Subscribes on {channel}, but no other device may publish there, so nothing can send it commands.",
+    ar: "مشترك في {channel}، لكن لا يوجد جهاز آخر مسموح له بالنشر فيها، لذا لا يمكن إرسال أوامر إليه.",
+  },
+  "diagnose.code.SUBSCRIBE_OK": {
+    en: "Subscribes on {channel} (receives commands there); controlled by {senders}.",
+    ar: "مشترك في {channel} (يستقبل الأوامر عليها)؛ ويتحكم به {senders}.",
+  },
+  "diagnose.code.SUBSCRIBE_OK_UNKNOWN_SENDERS": {
+    en: "Subscribes on {channel} (receives commands there).",
+    ar: "مشترك في {channel} (يستقبل الأوامر عليها).",
+  },
+  "diagnose.code.SUBSCRIBE_MISSING": {
+    en: "Atom refused its attempts to subscribe on {channel} in the last 24 hours ({count}): it has no Subscribe connection there.",
+    ar: "رفض Atom محاولات اشتراكه في {channel} خلال آخر ٢٤ ساعة ({count}): ليس لديه اتصال اشتراك فيها.",
+  },
+  "diagnose.code.SUBSCRIBE_NONE": {
+    en: "Doesn't subscribe on any channel, so it receives no commands (normal for a sensor).",
+    ar: "غير مشترك في أي قناة، لذا لا يستقبل أوامر (وهذا طبيعي للمستشعرات).",
+  },
+  "diagnose.code.STORE_OFF": {
+    en: "Store messages is off on {channel}: messages pass through live but are not saved, so there is no history or charts.",
+    ar: "تخزين الرسائل متوقف في {channel}: تمر الرسائل مباشرة دون حفظ، فلا يوجد سجل ولا رسوم بيانية.",
+  },
+  "diagnose.code.STORE_SERVICE_UNKNOWN": {
+    en: "{channel} stores messages, but the storage service didn't answer, so it couldn't be checked.",
+    ar: "{channel} تخزّن الرسائل، لكن خدمة التخزين لم تستجب، لذا تعذّر الفحص.",
+  },
+  "diagnose.code.STORE_NOT_ACTIVE": {
+    en: "{channel} is set to store messages, but the storage service isn't storing it yet. Wait a minute and diagnose again; if it stays, ask an administrator.",
+    ar: "{channel} مضبوطة على تخزين الرسائل، لكن خدمة التخزين لا تخزّنها بعد. انتظر دقيقة وأعد التشخيص؛ وإن استمر فاطلب مساعدة المسؤول.",
+  },
+  "diagnose.code.STORE_OK": {
+    en: "{channel} stores messages, and the storage service is storing it.",
+    ar: "{channel} تخزّن الرسائل، وخدمة التخزين تخزّنها فعلًا.",
+  },
+  "diagnose.code.LAST_SEEN_NOT_STORED": {
+    en: "{channel} doesn't store messages, so the last publish time is unknown.",
+    ar: "{channel} لا تخزّن الرسائل، لذا وقت آخر نشر غير معروف.",
+  },
+  "diagnose.code.LAST_SEEN_UNREADABLE": {
+    en: "The stored messages of {channel} couldn't be read.",
+    ar: "تعذّرت قراءة الرسائل المخزّنة في {channel}.",
+  },
+  "diagnose.code.NEVER_SEEN": {
+    en: "No stored messages from this device on {channel}. Check that it is online and uses this channel and its current key.",
+    ar: "لا توجد رسائل مخزّنة من هذا الجهاز في {channel}. تحقّق من أنه متصل ويستخدم هذه القناة ومفتاحه الحالي.",
+  },
+  "diagnose.code.SILENT": {
+    en: "Last published on {channel} {time}; it usually reports more often.",
+    ar: "آخر نشر على {channel} كان {time}؛ وعادةً ما يرسل أكثر من ذلك.",
+  },
+  "diagnose.code.QUIET_ON_COMMAND": {
+    en: "Last reported on {channel} {time}. It subscribes for commands and reports when it gets one, so quiet periods are normal.",
+    ar: "آخر إرسال على {channel} كان {time}. هو مشترك لاستقبال الأوامر ويرسل عند تلقي أمر، لذا فترات الهدوء طبيعية.",
+  },
+  "diagnose.code.RECENT": {
+    en: "Last published on {channel} {time}.",
+    ar: "آخر نشر على {channel} كان {time}.",
+  },
+  "diagnose.code.NO_MESSAGES": {
+    en: "No stored messages from {device} on any channel that stores messages.",
+    ar: "لا توجد رسائل مخزّنة من {device} في أي قناة تخزّن الرسائل.",
+  },
+  "diagnose.code.AUDIT_HIDDEN": {
+    en: "The audit log can't be read with your role, so refused attempts were not checked.",
+    ar: "لا يمكن قراءة سجل التدقيق بدورك الحالي، لذا لم تُفحص المحاولات المرفوضة.",
+  },
+  "diagnose.code.REFUSED": {
+    en: "Atom refused publish/subscribe attempts by this device in the last 24 hours ({count}, on {channels}).",
+    ar: "رفض Atom محاولات نشر/اشتراك من هذا الجهاز خلال آخر ٢٤ ساعة ({count}، على {channels}).",
+  },
+  "diagnose.code.NO_REFUSALS": {
+    en: "Atom recorded no refused publish/subscribe attempts by this device in the last 24 hours.",
+    ar: "لم يسجّل Atom أي محاولة نشر/اشتراك مرفوضة لهذا الجهاز خلال آخر ٢٤ ساعة.",
+  },
+  "diagnose.code.KEY_FAILURES_HIDDEN": {
+    en: "Logins with a wrong key are recorded without a workspace, so only platform admins can see them; not checked.",
+    ar: "تُسجَّل محاولات الدخول بمفتاح خاطئ دون مساحة عمل، لذا لا يراها إلا مسؤولو المنصة؛ لم تُفحص.",
+  },
+  "diagnose.code.KEY_FAILURES_UNREADABLE": {
+    en: "The audit log couldn't be read, so wrong-key logins were not checked.",
+    ar: "تعذّرت قراءة سجل التدقيق، لذا لم تُفحص محاولات الدخول بمفتاح خاطئ.",
+  },
+  "diagnose.code.KEY_FAILURES": {
+    en: "Atom refused logins by this device with a wrong key in the last 24 hours ({count}); it may still use an old key. Check its key (Reveal or Rotate).",
+    ar: "رفض Atom محاولات دخول من هذا الجهاز بمفتاح خاطئ خلال آخر ٢٤ ساعة ({count})؛ ربما ما زال يستخدم مفتاحًا قديمًا. تحقّق من مفتاحه (إظهار أو تدوير).",
+  },
+  "diagnose.code.KEY_FAILURES_WORKSPACE": {
+    en: "Workspace-wide, may not be this device: Atom refused {count} key-only login(s) with a wrong key to this workspace in the last 24 hours. It can't tell which device sent them.",
+    ar: "على مستوى مساحة العمل، وقد لا تكون من هذا الجهاز: رفض Atom {count} محاولة دخول بالمفتاح فقط بمفتاح خاطئ إلى مساحة العمل هذه خلال آخر ٢٤ ساعة. لا يمكنه تحديد الجهاز المُرسِل.",
+  },
+  "diagnose.code.NO_KEY_FAILURES": {
+    en: "Atom recorded no logins with a wrong key by this device or to this workspace in the last 24 hours.",
+    ar: "لم يسجّل Atom أي محاولة دخول بمفتاح خاطئ من هذا الجهاز أو إلى مساحة العمل هذه خلال آخر ٢٤ ساعة.",
+  },
+  "diagnose.code.LOCKOUT_UNKNOWN": {
+    en: 'Lockout state can\'t be checked here. After repeated failed logins Atom refuses new ones for a while with error 429 ("too many failed login attempts"); the device must then wait a few minutes before retrying, with the right key.',
+    ar: 'لا يمكن فحص حالة الإقفال من هنا. بعد تكرار محاولات الدخول الفاشلة يرفض Atom المحاولات الجديدة لفترة بالخطأ 429 ("too many failed login attempts")؛ وعندها يجب أن ينتظر الجهاز بضع دقائق قبل إعادة المحاولة بالمفتاح الصحيح.',
+  },
+  "fix.title": { en: "Confirm fix", ar: "تأكيد الإصلاح" },
+  "fix.change": { en: "Change", ar: "التغيير" },
+  "fix.connectPublish": {
+    en: "Connect with Publish",
+    ar: "ربط بصلاحية النشر",
+  },
+  "fix.connectSubscribe": {
+    en: "Connect with Subscribe",
+    ar: "ربط بصلاحية الاشتراك",
+  },
+  "fix.storeOn": {
+    en: "Turn Store messages on",
+    ar: "تشغيل تخزين الرسائل",
+  },
+  "fix.notice": {
+    en: "Nothing changes until you approve.",
+    ar: "لن يتغير شيء حتى توافق.",
+  },
+  "fix.applying": { en: "Applying…", ar: "جارٍ التطبيق…" },
+  "fix.cannotApprove": {
+    en: "Only an Operator or Admin of this workspace can apply this fix.",
+    ar: "لا يستطيع تطبيق هذا الإصلاح إلا مشغّل أو مسؤول في مساحة العمل هذه.",
+  },
+  "fix.applied": { en: "Approved and applied.", ar: "تمت الموافقة والتطبيق." },
+  "fix.declined": {
+    en: "Declined. Nothing was changed.",
+    ar: "تم الرفض. لم يتغير شيء.",
+  },
+  "fix.failed": {
+    en: "The fix was not applied.",
+    ar: "لم يُطبَّق الإصلاح.",
+  },
+  // --- Phase AI-3: dashboard builder (C4) -----------------------------------
+  "draft.titleCreate": { en: "New dashboard", ar: "لوحة جديدة" },
+  "draft.titleUpdate": { en: "Dashboard changes", ar: "تغييرات اللوحة" },
+  "draft.add": { en: "Add {type} “{title}”", ar: "إضافة {type} «{title}»" },
+  "draft.remove": {
+    en: "Remove {type} “{title}”",
+    ar: "إزالة {type} «{title}»",
+  },
+  "draft.widgets": {
+    en: { one: "{count} widget", other: "{count} widgets" },
+    ar: {
+      zero: "بلا عناصر",
+      one: "عنصر واحد",
+      two: "عنصران",
+      few: "{count} عناصر",
+      many: "{count} عنصرًا",
+      other: "{count} عنصر",
+    },
+  },
+  "draft.skipped": {
+    en: {
+      one: "{count} requested widget was left out: its channel or measurement doesn't exist.",
+      other:
+        "{count} requested widgets were left out: their channel or measurement doesn't exist.",
+    },
+    ar: {
+      zero: "لم يُستبعد أي عنصر.",
+      one: "استُبعد عنصر واحد مطلوب: قناته أو قياسه غير موجود.",
+      two: "استُبعد عنصران مطلوبان: قناتهما أو قياسهما غير موجود.",
+      few: "استُبعدت {count} عناصر مطلوبة: قنواتها أو قياساتها غير موجودة.",
+      many: "استُبعد {count} عنصرًا مطلوبًا: قنواتها أو قياساتها غير موجودة.",
+      other: "استُبعد {count} عنصر مطلوب: قنواتها أو قياساتها غير موجودة.",
+    },
+  },
+  "draft.showPreview": { en: "Show live preview", ar: "عرض معاينة حية" },
+  "draft.hidePreview": { en: "Hide preview", ar: "إخفاء المعاينة" },
+  "draft.notice": {
+    en: "Nothing is saved until you click.",
+    ar: "لن يُحفظ شيء حتى تنقر.",
+  },
+  "draft.discard": { en: "Discard", ar: "تجاهل" },
+  "draft.saving": { en: "Saving…", ar: "جارٍ الحفظ…" },
+  "draft.create": { en: "Create dashboard", ar: "إنشاء اللوحة" },
+  "draft.apply": { en: "Apply changes", ar: "تطبيق التغييرات" },
+  "draft.cannotSave": {
+    en: "Your role (Viewer) can't save dashboards. Ask an Operator or Admin.",
+    ar: "دورك (مشاهد) لا يسمح بحفظ اللوحات. اطلب من مشغّل أو مسؤول.",
+  },
+  "draft.created": { en: "Dashboard created.", ar: "أُنشئت اللوحة." },
+  "draft.applied": { en: "Changes applied.", ar: "طُبّقت التغييرات." },
+  "draft.discarded": {
+    en: "Discarded. Nothing was saved.",
+    ar: "تم التجاهل. لم يُحفظ شيء.",
+  },
+  "draft.expired": {
+    en: "This draft is no longer available. Ask again for a new one.",
+    ar: "لم تعد هذه المسودة متاحة. اطلب مسودة جديدة.",
+  },
+  "draft.open": { en: "Open {name}", ar: "فتح {name}" },
+  "server.draftNotFound": {
+    en: "This dashboard draft has expired or does not exist.",
+    ar: "انتهت صلاحية مسودة اللوحة هذه أو أنها غير موجودة.",
+  },
+  "server.draftOutdated": {
+    en: "The dashboard was changed since this draft was made. Ask the assistant again.",
+    ar: "تغيّرت اللوحة منذ إعداد هذه المسودة. اسأل المساعد مرة أخرى.",
+  },
+  "server.draftInvalid": {
+    en: "This dashboard draft is not valid any more.",
+    ar: "لم تعد مسودة اللوحة هذه صالحة.",
+  },
+  "server.fixNotApproved": {
+    en: "Approve this fix first; nothing was changed.",
+    ar: "وافق على هذا الإصلاح أولًا؛ لم يتغير شيء.",
   },
 } satisfies Messages;
 

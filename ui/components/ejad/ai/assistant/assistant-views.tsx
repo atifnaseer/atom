@@ -1,5 +1,7 @@
 "use client";
 
+import { DashboardDraftCard } from "@/components/ejad/ai/assistant/dashboard-draft-card";
+import { DiagnosisBlock } from "@/components/ejad/ai/assistant/diagnosis-view";
 import { SeriesLineChart } from "@/components/ejad/dashboards/widgets";
 import { useI18n } from "@/components/ejad/i18n-provider";
 import {
@@ -66,8 +68,20 @@ function CellValue({ value, column }: { value: unknown; column: string }) {
   return <span dir="ltr">{String(value)}</span>;
 }
 
-export function AssistantViewBlock({ view }: { view: AssistantView }) {
+export function AssistantViewBlock({
+  view,
+  workspaceId,
+}: {
+  view: AssistantView;
+  /** The chat's workspace (dashboard draft previews). */
+  workspaceId: string | null;
+}) {
   const { t } = useI18n();
+  if (view.kind === "diagnosis") return <DiagnosisBlock view={view} />;
+  if (view.kind === "dashboard_draft")
+    return workspaceId ? (
+      <DashboardDraftCard view={view} workspaceId={workspaceId} />
+    ) : null;
   if (view.kind === "chart") {
     const labels = view.series.map((s) =>
       s.unit ? `${s.name} (${s.unit})` : s.name,

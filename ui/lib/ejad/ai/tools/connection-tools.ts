@@ -130,18 +130,24 @@ export const listConnections: ToolDefinition<z.infer<typeof connectionsInput>> =
         // where it reports (publishes), plus who may send it commands.
         const has = (list: { id: string }[]) =>
           list.some((d) => d.id === device.id);
+        const subscribesOn = out
+          .filter((c) => has(c.subscribers))
+          .map((c) => ({
+            channel: c.channel,
+            channelId: c.channelId,
+            commandSenders: c.publishers.filter((p) => p.id !== device.id),
+          }));
         return {
           device: { id: device.id, name: device.name },
-          subscribesOn: out
-            .filter((c) => has(c.subscribers))
-            .map((c) => ({
-              channel: c.channel,
-              channelId: c.channelId,
-              commandSenders: c.publishers.filter((p) => p.id !== device.id),
-            })),
+          subscribesOn,
           publishesOn: out
             .filter((c) => has(c.publishers))
             .map((c) => ({ channel: c.channel, channelId: c.channelId })),
+          // Stated as data: a small model does not apply the rule itself.
+          reporting:
+            subscribesOn.length > 0
+              ? "commanded: it is controlled by commands and may report only when commanded, so a long quiet period is expected and not a fault; say when it last reported, and do not suggest checking it for that alone."
+              : "own: it subscribes on no channel and reports on its own; if its latest reading is old, it has stopped reporting since then.",
           note: "To control this device, send_command on a channel in subscribesOn (the tool picks the sender from commandSenders).",
           truncated: channels.length > checked.length,
         };

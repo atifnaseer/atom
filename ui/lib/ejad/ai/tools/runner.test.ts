@@ -73,8 +73,21 @@ const INPUTS: Record<string, unknown> = {
   query_messages: { channel: CH1 },
   list_silent_devices: { minutes: 30 },
   get_dashboard_list: {},
+  propose_dashboard: {
+    title: "Cold rooms",
+    widgets: [
+      { type: "line", channel: CH1, measurements: ["temperature"] },
+      { type: "gauge", channel: "Cold room", measurements: ["humidity"] },
+    ],
+  },
+  diagnose_device: { device: DEV1 },
   send_command: SEND,
+  connect_device: { device: DEV2, channel: CH1, type: "publish" },
+  set_channel_storage: { channel: CH2, enabled: true },
 };
+
+/** Write tools that only ask (diagnose fixes): the app applies them. */
+const FIX_TOOLS = ["connect_device", "set_channel_storage"];
 
 const READ_TOOLS = AI_TOOLS.filter((t) => !t.write).map((t) => t.name);
 const WORKSPACE_READ_TOOLS = AI_TOOLS.filter((t) => t.ability === "view").map(
@@ -98,6 +111,8 @@ describe("tool specs", () => {
         "list_workspaces",
         "query_messages",
         "send_command",
+        "diagnose_device",
+        "propose_dashboard",
       ].sort(),
     );
     for (const spec of specs) {
@@ -125,20 +140,25 @@ describe("permissions per role", () => {
   for (const role of ["admin", "operator", "viewer", "none"] as Role[]) {
     for (const tool of WORKSPACE_READ_TOOLS)
       cases.push([role, tool, role === "none" ? "FORBIDDEN" : null]);
-    cases.push([
-      role,
-      "send_command",
-      role === "admin" || role === "operator"
-        ? "CONFIRMATION_REQUIRED"
-        : "FORBIDDEN",
-    ]);
+    for (const tool of ["send_command", ...FIX_TOOLS])
+      cases.push([
+        role,
+        tool,
+        role === "admin" || role === "operator"
+          ? "CONFIRMATION_REQUIRED"
+          : "FORBIDDEN",
+      ]);
   }
 
   it.each(cases)("%s → %s → %s", async (role, tool, expected) => {
     const world = createWorld({ role, tokenScope: "write" });
     const result = await runTool(tool, INPUTS[tool], world.ctx, world.deps);
     expect(errorCode(result)).toBe(expected);
-    if (expected === "FORBIDDEN" && tool !== "send_command") {
+    if (
+      expected === "FORBIDDEN" &&
+      tool !== "send_command" &&
+      !FIX_TOOLS.includes(tool)
+    ) {
       // Refused before the tool touched anything.
       expect(world.queries.filter((q) => q !== "EjadRecordAiToolCall")).toEqual(
         ["EjadAccess"],
@@ -878,7 +898,9 @@ describe("no secrets in any output", () => {
     const world = createWorld({ role: "admin", tokenScope: "write" });
     if (tool === "send_command") await approveFirst(world);
     const result = await runTool(tool, INPUTS[tool], world.ctx, world.deps);
-    expect(result.ok).toBe(true);
+    if (FIX_TOOLS.includes(tool))
+      expect(errorCode(result)).toBe("CONFIRMATION_REQUIRED");
+    else expect(result.ok).toBe(true);
     expect(leakedSecrets(result)).toEqual([]);
     expect(leakedSecrets(world.audits)).toEqual([]);
     expect(leakedSecrets(world.atomAudits)).toEqual([]);

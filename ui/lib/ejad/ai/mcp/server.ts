@@ -15,7 +15,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { publicAppUrl } from "@/lib/ejad/ai/config";
 import type { AgentAuth } from "@/lib/ejad/ai/mcp/auth";
-import { runAiTool, toolSpecs } from "@/lib/ejad/ai/tools";
+import { agentToolNames, runAiTool, toolSpecs } from "@/lib/ejad/ai/tools";
 import type {
   JsonSchema,
   ToolContext,
@@ -55,7 +55,9 @@ const DESCRIPTIONS: Record<string, string> = {
 
 /** The A1 tool specs, reworded for an external agent with a locked workspace. */
 export function mcpToolSpecs(scope: AgentAuth["agent"]["scope"]): ToolSpec[] {
+  const allowed = new Set(agentToolNames());
   return toolSpecs()
+    .filter((spec) => allowed.has(spec.name))
     .filter((spec) => spec.name !== "send_command" || scope === "commands")
     .map((spec) => ({
       name: spec.name,
@@ -167,9 +169,13 @@ export function createMcpServer(
       }),
     ),
   }));
+  const listed = new Set(specs.map((spec) => spec.name));
   server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+    // Only the listed tools: internal and chat-only ones are not for agents
+    // (send_command stays callable, so a read-only token gets its refusal).
+    const name = request.params.name;
     const result = await run(
-      request.params.name,
+      listed.has(name) || name === "send_command" ? name : "unknown_tool",
       request.params.arguments ?? {},
       agentToolContext(auth, extra.signal),
     );

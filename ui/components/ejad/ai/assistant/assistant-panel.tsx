@@ -8,6 +8,7 @@ import {
   SendHorizontal,
   Sparkles,
   Square,
+  Stethoscope,
 } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
@@ -205,6 +206,35 @@ export function ExplainButton({
   );
 }
 
+/** "Diagnose" on the device page: opens the assistant on diagnose_device. */
+export function DiagnoseButton({
+  deviceId,
+  deviceName,
+}: {
+  deviceId: string;
+  deviceName: string;
+}) {
+  const { t } = useI18n();
+  const { available, ask } = useAssistant();
+  if (!available) return null;
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      title={t("diagnose.button")}
+      onClick={() =>
+        ask(t("diagnose.question", { name: deviceName }), {
+          kind: "diagnose",
+          deviceId,
+        })
+      }
+    >
+      <Stethoscope />
+      {t("diagnose.button")}
+    </Button>
+  );
+}
+
 function toolLabel(name: string | null): MessageKey {
   const key = `assistant.tool.${name}`;
   return (
@@ -221,6 +251,10 @@ function toolLabel(name: string | null): MessageKey {
       "list_silent_devices",
       "get_dashboard_list",
       "send_command",
+      "diagnose_device",
+      "propose_dashboard",
+      "connect_device",
+      "set_channel_storage",
     ].includes(name ?? "")
       ? key
       : "assistant.tool.other"
@@ -437,8 +471,12 @@ function ChatEntry({
         </p>
       ) : null}
       {item.views.map((view, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: views arrive in order and never move
-        <AssistantViewBlock key={index} view={view} />
+        <AssistantViewBlock
+          // biome-ignore lint/suspicious/noArrayIndexKey: views arrive in order and never move
+          key={index}
+          view={view}
+          workspaceId={status.workspace?.id ?? null}
+        />
       ))}
       {item.cards.map((card) => (
         <ApprovalCard

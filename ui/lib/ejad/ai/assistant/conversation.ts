@@ -3,6 +3,11 @@
 // workspace's daily token budget. No I/O of its own: the route passes the
 // provider, the tool runner and the event sink.
 
+import {
+  dropSaveButtonSentences,
+  isDashboardRequest,
+  mentionsSaveButton,
+} from "@/lib/ejad/ai/assistant/intent";
 import { presentToolResult } from "@/lib/ejad/ai/assistant/present";
 import {
   stripThinking,
@@ -43,6 +48,12 @@ export type ConversationDeps = {
   prefill?: { name: string; input: Record<string, unknown> }[];
   /** Also show the prefill results' tables and charts ("Explain this"). */
   prefillViews?: boolean;
+  /**
+   * Whether the user's own message asks for a dashboard (the route knows;
+   * "Explain this" questions are built by the server). Default: judged
+   * from the question.
+   */
+  dashboardRequest?: boolean;
   signal?: AbortSignal;
 };
 
@@ -99,6 +110,29 @@ function modelInput(name: string, input: unknown): unknown {
   return rest;
 }
 
+/** Fix actions a successful diagnose_device result offers (server-built). */
+function diagnosisFixes(
+  name: string,
+  result: ToolResult,
+): { tool: string; input: Record<string, unknown> }[] {
+  if (name !== "diagnose_device" || !result.ok) return [];
+  const data = result.data as { fixes?: unknown } | null;
+  if (!data || !Array.isArray(data.fixes)) return [];
+  return data.fixes.filter(
+    (f): f is { tool: string; input: Record<string, unknown> } =>
+      !!f &&
+      typeof f === "object" &&
+      typeof (f as { tool?: unknown }).tool === "string" &&
+      !!(f as { input?: unknown }).input,
+  );
+}
+
+const DRAFT_NUDGE =
+  "Your answer was not shown: this request is about a dashboard, and only propose_dashboard can show the user a draft with Create / Apply changes. Call propose_dashboard now for the request above (groups or devices for rooms and whole devices, widgets with exact names for specific widgets). Do not describe a dashboard in text.";
+
+const DRAFT_FAILED_NOTE =
+  "No draft was built and the app shows NO preview, so there is nothing to create or apply. Tell the user the draft could not be built and why (from this error), and what they can ask instead. Do not describe a dashboard and never mention Create or Apply.";
+
 export async function runConversation(
   input: ConversationInput,
   deps: ConversationDeps,
@@ -107,6 +141,57 @@ export async function runConversation(
   let toolCalls = 0;
   let tokens = 0;
   let proposed = false;
+  const offered = new Set(deps.tools.map((tool) => tool.name));
+  /**
+   * A dashboard request must go through propose_dashboard: if the model
+   * answers without calling it, that answer is dropped and the model is
+   * made to call it (once). Without a draft card shown, the answer never
+   * tells the user to click Create / Apply.
+   */
+  const draftWanted =
+    offered.has("propose_dashboard") &&
+    (deps.dashboardRequest ?? isDashboardRequest(input.question));
+  let draftTried = false;
+  let draftShown = false;
+  let draftSavable = false;
+  let nudged = false;
+  let forceTool: string | null = null;
+  const proposedFixes = new Set<string>();
+  /**
+   * The fixes a diagnosis offers become approval cards: the chat (never
+   * the model) proposes them through the runner, which checks the role and
+   * records a pending approval; the user decides on each card.
+   */
+  const proposeFixes = async (name: string, result: ToolResult) => {
+    let cards = 0;
+    for (const fix of diagnosisFixes(name, result)) {
+      const fixResult = await deps.runTool(fix.tool, fix.input);
+      if (
+        !fixResult.ok &&
+        fixResult.error.code === "CONFIRMATION_REQUIRED" &&
+        fixResult.confirmation
+      ) {
+        cards += 1;
+        if (proposedFixes.has(fixResult.confirmation.id)) continue;
+        proposedFixes.add(fixResult.confirmation.id);
+        deps.emit({
+          type: "confirmation",
+          confirmation: fixResult.confirmation,
+          workspace: deps.workspace,
+        });
+      }
+    }
+    return cards;
+  };
+  const withFixNote = (forModel: unknown, cards: number) =>
+    cards > 0 && forModel && typeof forModel === "object"
+      ? {
+          ...(forModel as Record<string, unknown>),
+          fixCardsShown: cards,
+          fixNote:
+            "The app now shows the user one approval card per fix. Explain the problems and tell the user to approve the fixes they want; nothing changes until they approve.",
+        }
+      : forModel;
   const finish = (
     ok: boolean,
     errorCode: string | null,
@@ -124,12 +209,13 @@ export async function runConversation(
       const presented = presentToolResult(call.name, result);
       if (deps.prefillViews)
         for (const view of presented.views) deps.emit({ type: "view", view });
+      const cards = await proposeFixes(call.name, result);
       uses.push({ type: "tool_use", id, name: call.name, input: call.input });
       results.push({
         type: "tool_result",
         toolUseId: id,
         isError: !result.ok,
-        content: wrapToolResult(presented.forModel),
+        content: wrapToolResult(withFixNote(presented.forModel, cards)),
       });
     }
     messages.push({ role: "assistant", content: uses });
@@ -154,6 +240,7 @@ export async function runConversation(
       system: input.system,
       messages,
       tools: deps.tools,
+      ...(forceTool ? { toolChoice: { name: forceTool } } : {}),
       maxTokens: ANSWER_MAX_TOKENS,
       temperature: 0,
       signal: deps.signal,
@@ -189,8 +276,40 @@ export async function runConversation(
       (b): b is Extract<ChatContent, { type: "tool_use" }> =>
         b.type === "tool_use",
     );
+    forceTool = null;
     if (uses.length === 0 || response.stopReason !== "tool_use") {
-      const text = stripThinking(textOf(response.content));
+      let text = stripThinking(textOf(response.content));
+      if (
+        draftWanted &&
+        !draftTried &&
+        !nudged &&
+        toolCalls < ASSISTANT_MAX_TOOL_CALLS &&
+        response.stopReason !== "content_filtered"
+      ) {
+        nudged = true;
+        if (streamed) deps.emit({ type: "text_reset" });
+        if (text.trim())
+          messages.push({
+            role: "assistant",
+            content: [{ type: "text", text }],
+          });
+        const last = messages.at(-1);
+        if (last?.role === "user")
+          last.content.push({ type: "text", text: DRAFT_NUDGE });
+        else
+          messages.push({
+            role: "user",
+            content: [{ type: "text", text: DRAFT_NUDGE }],
+          });
+        forceTool = "propose_dashboard";
+        continue;
+      }
+      if (!draftShown && draftWanted)
+        deps.emit({ type: "notice", notice: "NO_DRAFT" });
+      // Create / Apply only where a card can be saved: not without a card,
+      // and not for a Viewer (the card says they can't save).
+      if (!(draftShown && draftSavable) && mentionsSaveButton(text))
+        text = dropSaveButtonSentences(text);
       deps.emit({ type: "done", text, toolCalls });
       if (response.stopReason === "content_filtered")
         return finish(false, "CONTENT_FILTERED");
@@ -213,6 +332,22 @@ export async function runConversation(
             error: {
               code: "TOOL_LIMIT",
               message: `The limit of ${ASSISTANT_MAX_TOOL_CALLS} tool calls for this question is reached. Answer with the data you already have, and say what is missing.`,
+            },
+          },
+        });
+        continue;
+      }
+      if (!offered.has(use.name)) {
+        // Only the tools the model was given (fix proposals are the app's).
+        results.push({
+          type: "tool_result",
+          toolUseId: use.id,
+          isError: true,
+          content: {
+            error: {
+              code: "UNKNOWN_TOOL",
+              message:
+                "There is no such tool. Use only the tools you were given.",
             },
           },
         });
@@ -263,9 +398,30 @@ export async function runConversation(
       } else {
         const presented = presentToolResult(use.name, result);
         for (const view of presented.views) deps.emit({ type: "view", view });
+        if (use.name === "propose_dashboard") {
+          draftTried = true;
+          const card = presented.views.find(
+            (v) => v.kind === "dashboard_draft",
+          );
+          if (card?.kind === "dashboard_draft") {
+            draftShown = true;
+            draftSavable ||= card.canSave;
+          } else if (
+            !result.ok &&
+            presented.forModel &&
+            typeof presented.forModel === "object"
+          )
+            presented.forModel = {
+              ...(presented.forModel as Record<string, unknown>),
+              note: DRAFT_FAILED_NOTE,
+            };
+        }
         if (presented.notice === "COMMAND_FORBIDDEN")
           deps.emit({ type: "notice", notice: "COMMAND_FORBIDDEN" });
-        forModel = presented.forModel;
+        forModel = withFixNote(
+          presented.forModel,
+          await proposeFixes(use.name, result),
+        );
       }
       results.push({
         type: "tool_result",

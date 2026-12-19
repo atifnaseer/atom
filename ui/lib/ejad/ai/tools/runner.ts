@@ -20,6 +20,12 @@ import {
 import { sendCommand } from "@/lib/ejad/ai/tools/command-tool";
 import { confirmationView } from "@/lib/ejad/ai/tools/confirmations";
 import { listConnections } from "@/lib/ejad/ai/tools/connection-tools";
+import { proposeDashboard } from "@/lib/ejad/ai/tools/dashboard-tool";
+import { diagnoseDevice } from "@/lib/ejad/ai/tools/diagnose-tool";
+import {
+  connectDevice,
+  setChannelStorage,
+} from "@/lib/ejad/ai/tools/fix-tools";
 import {
   getDashboardList,
   getDevice,
@@ -63,7 +69,11 @@ export const AI_TOOLS: ToolDefinition<any>[] = [
   queryMessages,
   listSilentDevices,
   getDashboardList,
+  proposeDashboard,
+  diagnoseDevice,
   sendCommand,
+  connectDevice,
+  setChannelStorage,
 ];
 
 const BY_NAME = new Map(AI_TOOLS.map((tool) => [tool.name, tool]));
@@ -79,9 +89,12 @@ export function toolSchema(tool: ToolDefinition<unknown>): JsonSchema {
   return schema;
 }
 
-/** Name, description and JSON input schema of every tool, for the model. */
+/**
+ * Name, description and JSON input schema of every tool the model may call
+ * (internal tools, such as the fix proposals, are left out).
+ */
 export function toolSpecs(): ToolSpec[] {
-  return AI_TOOLS.map((tool) => ({
+  return AI_TOOLS.filter((tool) => !tool.internal).map((tool) => ({
     name: tool.name,
     description: tool.description,
     inputSchema: toolSchema(tool),
@@ -375,4 +388,11 @@ export async function runTool(
 
   await audit(tool.name, true, null);
   return { ok: true, data };
+}
+
+/** Tools an external agent (MCP) may see: no internal or chat-only ones. */
+export function agentToolNames(): string[] {
+  return AI_TOOLS.filter((tool) => !tool.internal && !tool.chatOnly).map(
+    (tool) => tool.name,
+  );
 }

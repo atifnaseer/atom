@@ -84,6 +84,32 @@ describe("config", () => {
 });
 
 describe("toConverseInput", () => {
+  it("forces a tool only when it is one of the request's tools", () => {
+    const tools = [
+      { name: "propose_dashboard", description: "d", inputSchema: {} },
+    ];
+    const messages = [
+      {
+        role: "user" as const,
+        content: [{ type: "text" as const, text: "x" }],
+      },
+    ];
+    expect(
+      toConverseInput("m1", {
+        messages,
+        tools,
+        toolChoice: { name: "propose_dashboard" },
+      }).toolConfig?.toolChoice,
+    ).toEqual({ tool: { name: "propose_dashboard" } });
+    expect(
+      toConverseInput("m1", {
+        messages,
+        tools,
+        toolChoice: { name: "send_command" },
+      }).toolConfig?.toolChoice,
+    ).toBeUndefined();
+  });
+
   it("maps system, messages, tool use, tool results and tools", () => {
     expect(
       toConverseInput("m1", {

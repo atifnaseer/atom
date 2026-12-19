@@ -28,6 +28,8 @@ export type ChatRequest = {
   system?: string;
   messages: ChatMessage[];
   tools?: ChatTool[];
+  /** Makes the model call this tool on this turn. */
+  toolChoice?: { name: string };
   maxTokens?: number;
   temperature?: number;
   signal?: AbortSignal;
